@@ -1,0 +1,139 @@
+/// Машина состояний подключения (состояния кольца — prototype/README.md;
+/// выбор страны и резерв — ARCHITECTURE.md §5А, D-018).
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'models.dart';
+import 'selection.dart';
+import 'vpn_engine.dart';
+
+enum ConnState { off, connecting, on, switching, error }
+
+class ConnectionController extends ChangeNotifier {
+  ConnectionController({
+    required this.engine,
+    required this.catalog,
+    this.countrySelector = const CountrySelector(),
+    this.deviceCountryCode,
+  }) {
+    _sub = engine.status.listen(_onEngineStatus);
+  }
+
+  final VpnEngine engine;
+  final ServerCatalog catalog;
+  final CountrySelector countrySelector;
+
+  /// Страна устройства (SIM/сеть/регион ОС), без сторонней геолокации.
+  String? deviceCountryCode;
+
+  CountryChoice choice = const AutoCountry();
+  ConnState state = ConnState.off;
+  Country? country;
+  Candidate? active;
+  String? errorText;
+
+  final Map<String, int> latencyByServer = {};
+  final Map<String, int> latencyByCountry = {};
+  final Set<String> backoff = {};
+  Country? _lastCountry;
+  StreamSubscription<EngineStatus>? _sub;
+  int _attempt = 0; // защита от гонок при отмене
+
+  void setChoice(CountryChoice c) {
+    choice = c;
+    if (c is ManualCountry) _lastCountry = c.country;
+    notifyListeners();
+    // Смена страны пользователем при активном туннеле — переподключение в новой стране.
+    if (state == ConnState.on || state == ConnState.switching) {
+      connect(switching: true);
+    }
+  }
+
+  Future<void> connect({bool switching = false}) async {
+    final attempt = ++_attempt;
+    final target = countrySelector.resolve(
+      choice: choice,
+      catalog: catalog,
+      deviceCountryCode: deviceCountryCode,
+      latencyByCountry: latencyByCountry,
+      lastCountry: _lastCountry,
+    );
+    if (target == null) {
+      _fail('Нет серверов для выбранного режима');
+      return;
+    }
+    country = target;
+    _lastCountry = target;
+    _set(switching ? ConnState.switching : ConnState.connecting);
+    await _tryInCountry(target, attempt, exclude: null);
+  }
+
+  /// Перебор кандидатов только в стране [c]; страна не меняется (D-018).
+  Future<void> _tryInCountry(Country c, int attempt, {String? exclude}) async {
+    final list = candidatesInCountry(
+      country: c,
+      catalog: catalog,
+      latencyByServer: latencyByServer,
+      backoff: backoff,
+    ).where((x) => x.toString() != exclude);
+
+    for (final cand in list) {
+      if (attempt != _attempt) return; // отменено
+      final r = await engine.probe(cand);
+      if (attempt != _attempt) return;
+      if (!r.ok) {
+        backoff.add(cand.toString());
+        continue;
+      }
+      if (r.latencyMs != null) latencyByServer[cand.server.id] = r.latencyMs!;
+      if (active == null) {
+        await engine.start(cand);
+      } else {
+        await engine.switchTo(cand);
+      }
+      active = cand;
+      backoff.remove(cand.toString());
+      _set(ConnState.on);
+      return;
+    }
+    _fail('Нет доступных серверов: ${c.name}. Выберите другую страну вручную.');
+  }
+
+  void _onEngineStatus(EngineStatus s) {
+    // Обрыв/деградация в работе — резерв внутри той же страны.
+    if (s == EngineStatus.failed && state == ConnState.on && country != null) {
+      final failed = active?.toString();
+      if (failed != null) backoff.add(failed);
+      _set(ConnState.switching);
+      _tryInCountry(country!, ++_attempt, exclude: failed);
+    }
+  }
+
+  Future<void> disconnect() async {
+    _attempt++;
+    await engine.stop();
+    active = null;
+    _set(ConnState.off);
+  }
+
+  void _fail(String text) {
+    errorText = text;
+    // Kill switch остаётся на стороне ядра: трафик не идёт в обход (SECURITY.md §2).
+    _set(ConnState.error);
+  }
+
+  void _set(ConnState s) {
+    state = s;
+    if (s != ConnState.error) errorText = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+}
