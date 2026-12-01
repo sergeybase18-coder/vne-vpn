@@ -1,0 +1,97 @@
+{
+ "rotation": {
+  "frames": 179,
+  "turns": 2.03,
+  "phase_monotonic": true,
+  "max_angle_step_deg": 11.348,
+  "angle_per_phase_min_max": [
+   76.3,
+   81.33
+  ],
+  "jump_detected": false
+ },
+ "rotation_realtime": {
+  "frames": 2173,
+  "turns": 2.02,
+  "phase_monotonic": true,
+  "max_phase_step_deg": 0.668,
+  "median_phase_step_deg": 0.334
+ },
+ "loop_boundary": {
+  "max_pixel_diff_phase0_vs_4pi": 0
+ },
+ "static": {
+  "max_pixel_diff_outside_ring": 1,
+  "background_renders": 1
+ },
+ "transitions": {
+  "frames": 501,
+  "max_glow_amount_step": 0.0202,
+  "max_color_step_rgb": [
+   0.0171,
+   0.0095,
+   0.0275
+  ],
+  "max_speed_step_rad_s": 0.032,
+  "final_state": "off"
+ },
+ "fps": {
+  "mode60": 60.0,
+  "mode30": 30
+ },
+ "anim_off_phase_frozen": true,
+ "hidden_render_stopped": true,
+ "resumed_after_visible": true,
+ "other_tab_render_stopped": true,
+ "errors": [],
+ "responsive": {
+  "android_360x780": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 194,
+   "home_scroll_needed": false,
+   "errors": []
+  },
+  "android_412x915": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 222,
+   "home_scroll_needed": false,
+   "errors": []
+  },
+  "tablet_800x1280": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 281,
+   "home_scroll_needed": false,
+   "errors": []
+  },
+  "windows_1366x768": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 307,
+   "home_scroll_needed": false,
+   "errors": []
+  },
+  "windows_1920x1080": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 360,
+   "home_scroll_needed": false,
+   "errors": []
+  },
+  "ref_543x724": {
+   "h_overflow": false,
+   "nav_inside": true,
+   "small_targets": [],
+   "ring_px": 261,
+   "home_scroll_needed": false,
+   "errors": []
+  }
+ }
+}

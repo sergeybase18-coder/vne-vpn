@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060d">
+<title>VNE — прототип интерфейса</title>
+<style>
+:root{
+  --text:#f3f2fb; --muted:#a9a8bf; --dim:#7f7e96;
+  --glass:rgba(22,22,38,.58); --glass-b:rgba(255,255,255,.11); --glass-hi:rgba(255,255,255,.06);
+  --violet:#a98bff; --violet2:#7b5cff; --green:#5be07a;
+  --col:min(100vw, 520px);
+  --ring:min(calc(var(--col) * .54), 36vh, 380px);
+  --rowh:clamp(54px, 7.6vh, 70px); --pad:max(16px, 7%);
+  --safe-b:env(safe-area-inset-bottom, 0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#05060d;color:var(--text);
+  font-family:"Segoe UI Variable","Segoe UI",Roboto,"Inter","Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid #c9b8ff;outline-offset:3px;border-radius:12px}
+
+/* слои: фон / 3D / интерфейс */
+#bg{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
+#app{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center}
+#scroll{flex:1;width:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+  padding-bottom:calc(clamp(80px,11.4vh,104px) + var(--safe-b))}
+#scroll::-webkit-scrollbar{display:none}
+.col{width:var(--col);margin:0 auto;padding:0 var(--pad)}
+
+/* шапка */
+header{display:grid;grid-template-columns:52px 1fr auto;gap:4px;align-items:start;padding:clamp(8px,2vh,22px) 18px 0;width:var(--col);margin:0 auto}
+.premium svg{flex:none}
+.icon-btn{width:48px;height:48px;display:grid;place-items:center;border-radius:14px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:9px;padding-top:4px}
+.brand svg{width:clamp(110px, min(31vw, 21vh), 168px);height:auto;filter:drop-shadow(0 2px 10px rgba(170,150,255,.25))}
+.slogan{font-size:clamp(9.5px,2.7vw,13px);letter-spacing:clamp(.4em,1.6vw,.62em);margin-right:-.5em;color:#d6d5e6;font-weight:500;white-space:nowrap}
+.premium{display:flex;align-items:center;gap:7px;height:44px;padding:0 clamp(10px,3vw,16px) 0 clamp(8px,2.4vw,12px);border-radius:22px;white-space:nowrap;
+  border:1.5px solid rgba(186,165,255,.75);background:rgba(30,24,60,.55);font-weight:600;font-size:clamp(13px,3.6vw,15px);
+  box-shadow:0 0 14px rgba(140,110,255,.25), inset 0 1px 0 rgba(255,255,255,.12);margin-top:4px;min-width:48px}
+
+/* кольцо */
+.stage{position:relative;width:var(--ring);height:calc(var(--ring) * .84);margin:clamp(6px,2.4vh,30px) auto 0}
+#ring{position:absolute;left:50%;top:50%;width:calc(var(--ring) * 1.5);height:calc(var(--ring) * 1.5);
+  transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+.power{position:absolute;left:50%;top:50%;width:62%;height:62%;transform:translate(-50%,-50%);border-radius:50%;z-index:2;display:grid;place-items:center}
+.power svg{width:clamp(44px, 15%, 64px);height:auto;overflow:visible;filter:drop-shadow(0 0 8px rgba(255,255,255,.35))}
+.status{position:relative;height:22px;margin-top:clamp(8px,2.2vh,22px);text-align:center}
+.status span{position:absolute;inset:0;font-size:clamp(13px,3.4vw,15px);letter-spacing:.5em;margin-right:-.5em;font-weight:500;color:#e6e5f2;
+  transition:opacity .35s ease}
+
+/* кнопка */
+.connect{display:flex;align-items:center;justify-content:center;gap:14px;width:min(100%, max(240px, 62%), 380px);height:clamp(48px,6.8vh,60px);margin:clamp(10px,2vh,22px) auto 0;
+  border-radius:32px;font-size:clamp(19px,4.8vw,22px);font-weight:600;letter-spacing:.01em;
+  background:linear-gradient(180deg, rgba(126,98,214,.62), rgba(58,40,124,.62));
+  border:2px solid rgba(206,186,255,.92);
+  box-shadow:0 0 22px rgba(150,105,255,.55), 0 0 60px rgba(130,90,255,.22), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -10px 20px rgba(40,20,90,.35);
+  transition:box-shadow .6s ease, border-color .6s ease}
+.connect svg{width:26px;height:26px}
+
+/* стеклянные карточки */
+.card{background:var(--glass);border:1px solid var(--glass-b);border-radius:22px;
+  backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);
+  box-shadow:inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.35)}
+.cards{display:flex;flex-direction:column;gap:clamp(9px,1.6vh,14px);margin-top:clamp(12px,2.4vh,26px)}
+.row{display:flex;align-items:center;gap:16px;min-height:var(--rowh);padding:8px 20px;width:100%;text-align:left}
+.row .t{font-size:clamp(15px,2.3vh,17px);font-weight:600}
+.row .s{font-size:clamp(12.5px,1.9vh,14px);color:var(--muted);margin-top:3px}
+.row .grow{flex:1;min-width:0}
+.ico{width:34px;display:grid;place-items:center;flex:none}
+.flag{width:42px;height:28px;border-radius:7px;overflow:hidden;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.ping{display:flex;align-items:center;gap:8px;color:var(--green);font-size:15px;font-weight:500;white-space:nowrap}
+.switch{width:66px;height:44px;position:relative;flex:none}
+.switch::before{content:"";position:absolute;left:2px;right:2px;top:5px;height:34px;border-radius:20px;background:rgba(255,255,255,.12);transition:background .3s,box-shadow .3s}
+.switch::after{content:"";position:absolute;top:9px;left:6px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .3s;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.switch[aria-checked="true"]::before{background:linear-gradient(90deg,#7b5cff,#a98bff);box-shadow:0 0 14px rgba(150,110,255,.6)}
+.switch[aria-checked="true"]::after{transform:translateX(28px)}
+.stats{display:grid;grid-template-columns:1fr 1fr 1.28fr;position:relative}
+.stat{display:flex;gap:9px;align-items:flex-start;padding:clamp(10px,1.8vh,16px) 8px clamp(10px,1.8vh,16px) 14px;min-width:0}
+.stat>svg{flex:none;width:20px}
+.stat+.stat{border-left:1px solid rgba(255,255,255,.08)}
+.stat .v{font-size:clamp(16px,4.2vw,19px);font-weight:600;white-space:nowrap}
+.stat .v small{font-size:.78em;font-weight:500}
+.stat .l{font-size:clamp(10.5px,2.8vw,12.5px);color:var(--muted);margin-top:4px}
+@media (min-width:420px){.stat .l{white-space:nowrap}}
+@media (max-width:419px){.stat{flex-direction:column;gap:6px;padding:10px 6px 10px 12px}.stats{grid-template-columns:1fr 1fr 1.15fr}}
+.demo-tag{position:absolute;top:-9px;right:16px;font-size:10px;letter-spacing:.12em;padding:2px 8px;border-radius:8px;
+  background:rgba(60,40,120,.9);border:1px solid rgba(190,170,255,.5);color:#ddd5ff}
+
+/* нижняя навигация */
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + var(--safe-b));width:min(calc(100vw - 24px), 560px);height:clamp(66px,10vh,80px);z-index:3;
+  display:grid;grid-template-columns:repeat(4,1fr);align-items:center;padding:0 6px;border-radius:40px}
+.tab{height:calc(100% - 12px);font-size:clamp(11.5px,3.4vw,14px);min-width:0;border-radius:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#d4d3e4;transition:color .3s}
+.tab svg{width:clamp(24px,3.6vh,30px);height:clamp(24px,3.6vh,30px)}
+.tab[aria-selected="true"]{color:#fff;font-weight:600;background:radial-gradient(120% 120% at 50% 0%, rgba(140,110,255,.22), rgba(40,30,80,.25));
+  border:1.5px solid rgba(190,165,255,.65);box-shadow:0 0 18px rgba(140,100,255,.45), inset 0 1px 0 rgba(255,255,255,.15)}
+
+/* панели */
+.pane{display:none}
+.pane.on{display:block}
+.pane-title{font-size:22px;font-weight:600;margin:22px 0 4px}
+.pane-sub{color:var(--muted);font-size:14px;margin-bottom:14px}
+.list .row{border-top:1px solid rgba(255,255,255,.06)}
+.list .row:first-child{border-top:0}
+.badge{font-size:11px;padding:3px 8px;border-radius:8px;border:1px solid rgba(190,170,255,.45);color:#d8ceff;background:rgba(80,60,160,.35);white-space:nowrap}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px}
+.seg button{min-height:48px;border-radius:16px;font-size:14px;color:#cfcde0}
+.seg button[aria-pressed="true"]{background:rgba(130,100,255,.28);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(190,165,255,.6)}
+.btn2{min-height:48px;padding:0 18px;border-radius:16px;background:rgba(120,95,220,.28);border:1px solid rgba(190,165,255,.5);font-weight:600}
+.grid-btns{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 16px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 20px;font-size:15px;border-top:1px solid rgba(255,255,255,.06)}
+.kv:first-child{border-top:0}
+.kv b{font-weight:600;text-align:right}
+.ok{color:var(--green)} .warn{color:#ffbf5e} .err{color:#ff7a7f}
+.fps{position:fixed;top:8px;left:8px;z-index:9;font:12px/1.3 ui-monospace,Consolas,monospace;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:7px;display:none}
+
+/* лист и тост */
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:none}
+.sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--safe-b));width:min(calc(100vw - 24px), 520px);z-index:11;padding:20px;display:none}
+.sheet.on,.sheet-bg.on{display:block}
+.toast{position:fixed;left:50%;bottom:calc(110px + var(--safe-b));transform:translateX(-50%) translateY(10px);z-index:12;padding:12px 18px;border-radius:16px;
+  background:rgba(30,26,54,.92);border:1px solid rgba(190,170,255,.4);font-size:14px;opacity:0;transition:opacity .3s, transform .3s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Windows / широкие экраны: две колонки на главной */
+@media (min-width:980px) and (min-aspect-ratio:4/3){
+  :root{--col:min(92vw, 1080px); --ring:min(40vh, 360px)}
+  #home.on{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;min-height:calc(100vh - 230px)}
+  #home .cards{margin-top:0}
+  .stat .l{font-size:11.5px}
+  .stat .v{font-size:min(18px,2.2vh)}
+  .pane:not(#home){max-width:620px;margin:0 auto}
+}
+@media (max-height:700px){ :root{--ring:min(calc(var(--col) * .5), 30vh, 380px)} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="fps" id="fpsOverlay"></div>
+
+<div id="app">
+  <header>
+    <button class="icon-btn" id="menuBtn" aria-label="Меню">
+      <svg width="30" height="22" viewBox="0 0 30 22" fill="none" stroke="#e9e8f5" stroke-width="2.6" stroke-linecap="round"><path d="M2 2h26M2 11h26M2 20h26"/></svg>
+    </button>
+    <div class="brand" aria-label="VNE — вне обычного">
+      <svg viewBox="0 0 340 66" role="img" aria-label="VNE">
+        <defs>
+          <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="60">
+            <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#dcdcea"/>
+            <stop offset=".55" stop-color="#a7a3c4"/><stop offset="1" stop-color="#efeef8"/>
+          </linearGradient>
+          <linearGradient id="lg2" gradientUnits="userSpaceOnUse" x1="14" y1="0" x2="52" y2="0">
+            <stop offset="0" stop-color="#c9b8ff"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#b9a6ff"/>
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#lg)" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 8 L52 58 L96 8" stroke-width="9"/>
+          <path d="M122 58 V9 L176 57 V8" stroke-width="9"/>
+          <path d="M330 9 H226 Q208 9 208 22 V45 Q208 58 226 58 H330" stroke-width="8.5"/>
+          <path d="M222 33.5 H322" stroke-width="8.5"/>
+        </g>
+        <path d="M14 10 L52 54" stroke="url(#lg2)" stroke-width="1.2" opacity=".7"/>
+      </svg>
+      <div class="slogan">ВНЕ ОБЫЧНОГО</div>
+    </div>
+    <button class="premium" id="premiumBtn" aria-label="Premium — только визуальный элемент">
+      <svg width="24" height="20" viewBox="0 0 24 20"><defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0a12a"/></linearGradient></defs>
+        <path d="M2 6 L7 11 L12 3 L17 11 L22 6 L20 17 H4 Z" fill="url(#gold)"/><rect x="4" y="17" width="16" height="2.4" rx="1" fill="#e5a52e"/></svg>
+      <span>Premium</span>
+    </button>
+  </header>
+
+  <div id="scroll">
+    <main class="col">
+      <!-- ГЛАВНАЯ -->
+      <section class="pane on" id="home" aria-label="Главная">
+        <div>
+          <div class="stage" id="stage">
+            <canvas id="ring" aria-hidden="true"></canvas>
+            <button class="power" id="powerBtn" aria-label="Подключить VPN (демо)">
+              <svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M32 6v24"/><path d="M47 14a24 24 0 1 1-30 0"/></svg>
+            </button>
+          </div>
+          <div class="status" aria-live="polite"><span id="st1">VPN ОТКЛЮЧЕН</span><span id="st2" style="opacity:0"></span></div>
+          <button class="connect" id="connectBtn">
+            <svg viewBox="0 0 32 32" fill="#fff"><path d="M27.6 3.2c-5.6-.6-10.9 1.8-14.4 6.2l-1.1 1.4-4.8-.2c-.5 0-1 .2-1.3.6L3 14.9c-.4.6 0 1.4.7 1.4l5 .2 6 6 .2 5c0 .7.9 1.1 1.4.7l3.7-3c.4-.3.6-.8.6-1.3l-.2-4.8 1.4-1.1c4.4-3.5 6.8-8.8 6.2-14.4-.1-.2-.2-.4-.4-.4zM21 14.6a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2z"/><path d="M8.4 22.2c-1.6.3-3.4 2.4-4 6.9 4.5-.6 6.6-2.4 6.9-4l-2.9-2.9z" opacity=".85"/></svg>
+            <span id="connectTxt">Подключиться</span>
+          </button>
+        </div>
+
+        <div class="cards">
+          <div class="card row" role="group">
+            <span class="ico"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M13 1 2 17h8l-2 12L20 12h-8z" fill="#9a7cff"/></svg></span>
+            <div class="grow"><div class="t">Автоподключение</div><div class="s">К оптимальному серверу</div></div>
+            <button class="switch" id="autoSw" role="switch" aria-checked="true" aria-label="Автоподключение"></button>
+          </div>
+          <button class="card row" id="serverRow" aria-label="Выбор сервера">
+            <span class="flag" id="flagBox"></span>
+            <div class="grow"><div class="t" id="srvName">Германия</div><div class="s" id="srvSub">Оптимальный сервер</div></div>
+            <span class="ping"><svg width="22" height="18" viewBox="0 0 22 18" fill="#5be07a"><rect x="0" y="12" width="3.4" height="6" rx="1"/><rect x="6" y="8" width="3.4" height="10" rx="1"/><rect x="12" y="4" width="3.4" height="14" rx="1"/><rect x="18" y="0" width="3.4" height="18" rx="1"/></svg><span id="pingTxt">28 мс</span></span>
+            <svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="#cfcde0" stroke-width="2.4" stroke-linecap="round"><path d="M2 2l8 8-8 8"/></svg>
+          </button>
+          <div class="card stats" aria-label="Статистика соединения (демонстрационные данные)">
+            <span class="demo-tag">ДЕМО-ДАННЫЕ</span>
+            <div class="stat"><svg width="22" height="28" viewBox="0 0 22 28" fill="none" stroke="#e5e4f2" stroke-width="2.4" stroke-linecap="round"><path d="M11 2v23M2 16l9 9 9-9"/></svg><div><div class="v" id="dl">0 <small>Мбит/с</small></div><div class="l">Загрузка</div></div></div>
+            <div class="stat"><svg width="22" height="28" viewBox="0 0 22 28" fill="none" stroke="#e5e4f2" stroke-width="2.4" stroke-linecap="round"><path d="M11 26V3M2 12l9-9 9 9"/></svg><div><div class="v" id="ul">0 <small>Мбит/с</small></div><div class="l">Отдача</div></div></div>
+            <div class="stat"><svg width="26" height="28" viewBox="0 0 26 28" fill="none" stroke="#e5e4f2" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="15" r="11"/><path d="M13 9v6l4 3M10 2h6"/></svg><div><div class="v" id="tm">00:00:00</div><div class="l">Время соединения</div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- СЕРВЕРЫ -->
+      <section class="pane" id="servers" aria-label="Серверы">
+        <div class="pane-title">Серверы</div>
+        <div class="pane-sub">Список и пинг — <b>демонстрационные данные</b>. Реальные серверы не подключены.</div>
+        <div class="card list" id="srvList"></div>
+      </section>
+
+      <!-- РАЗДЕЛЕНИЕ -->
+      <section class="pane" id="split" aria-label="Раздельное туннелирование">
+        <div class="pane-title">Разделение</div>
+        <div class="pane-sub">Какие приложения идут через VPN. Список — <b>демо</b>.</div>
+        <div class="card seg" role="group" aria-label="Режим">
+          <button aria-pressed="false" data-mode="all">Все через VPN</button>
+          <button aria-pressed="true" data-mode="except">Кроме выбранных</button>
+          <button aria-pressed="false" data-mode="only">Только выбранные</button>
+        </div>
+        <div class="pane-sub" style="margin-top:12px">Банки, госуслуги и маркетплейсы РФ по умолчанию идут мимо VPN — они проверяют наличие VPN.</div>
+        <div class="card list" id="appList"></div>
+      </section>
+
+      <!-- ДИАГНОСТИКА -->
+      <section class="pane" id="diag" aria-label="Диагностика">
+        <div class="pane-title">Диагностика</div>
+        <div class="pane-sub">Проверки соединения — <b>демо</b>. Параметры отрисовки — реальные.</div>
+        <div class="card">
+          <div class="kv"><span>Частота кадров</span><b id="fpsTxt">—</b></div>
+          <div class="kv"><span>Разрешение кольца</span><b id="resTxt">—</b></div>
+          <div class="kv"><span>Проверка вращения (2 оборота)</span><b id="rotTest">—</b></div>
+        </div>
+        <div class="pane-sub" style="margin-top:14px">Режим анимации</div>
+        <div class="card seg" role="group" aria-label="Режим анимации">
+          <button aria-pressed="true" data-anim="60">60 FPS</button>
+          <button aria-pressed="false" data-anim="30">Эконом 30</button>
+          <button aria-pressed="false" data-anim="0">Выключить</button>
+        </div>
+        <div class="card row" style="margin-top:12px">
+          <div class="grow"><div class="t">Счётчик FPS поверх экрана</div></div>
+          <button class="switch" id="fpsSw" role="switch" aria-checked="false" aria-label="Счётчик FPS"></button>
+        </div>
+        <div class="pane-sub" style="margin-top:14px">Демонстрация состояний кольца</div>
+        <div class="card grid-btns" id="stateBtns">
+          <button class="btn2" data-st="off">Отключено</button>
+          <button class="btn2" data-st="connecting">Подключение</button>
+          <button class="btn2" data-st="on">Подключено</button>
+          <button class="btn2" data-st="switch">Смена сервера</button>
+          <button class="btn2" data-st="error">Ошибка</button>
+        </div>
+        <div class="pane-sub" style="margin-top:14px">Проверка соединения <span class="badge">ДЕМО</span></div>
+        <div class="card" id="chk"></div>
+        <div style="margin-top:12px"><button class="btn2" id="runChk" style="width:100%">Запустить проверку (демо)</button></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="card" role="tablist" aria-label="Разделы">
+    <button class="tab" role="tab" aria-selected="true" data-tab="home"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 15 16 4l12 11M7 12.5V28h18V12.5"/><path d="M13 28v-7h6v7"/></svg>Главная</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="servers"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="24" height="7" rx="2.5"/><rect x="4" y="12.5" width="24" height="7" rx="2.5"/><rect x="4" y="21" width="24" height="7" rx="2.5"/><path d="M9 7.5h.1M9 16h.1M9 24.5h.1" stroke-linecap="round" stroke-width="3"/></svg>Серверы</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="split"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="16" cy="6" r="3.4"/><circle cx="7" cy="25" r="3.4"/><circle cx="25" cy="25" r="3.4"/><path d="M14.4 9 8.6 22M17.6 9l5.8 13M13 16.5l6 0"/></svg>Разделение</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="diag"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="13" width="4" height="14" rx="2"/><rect x="14" y="4" width="4" height="23" rx="2"/><rect x="23" y="10" width="4" height="17" rx="2"/></svg>Диагностика</button>
+  </nav>
+</div>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet card" id="sheet" role="dialog" aria-modal="true" aria-label="О прототипе">
+  <div class="t" style="font-size:18px;font-weight:600">VNE — визуальный прототип</div>
+  <p style="color:var(--muted);font-size:14px;line-height:1.5">Только для личного тестирования. VPN-ядро не подключено, все данные соединения — демонстрационные. Premium — визуальный элемент без оплаты.</p>
+  <button class="btn2" id="sheetClose" style="width:100%">Закрыть</button>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- ===================== ФОН (статичный, рисуется один раз) ===================== -->
+<script id="bgFS" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 o;
+uniform vec2 uRes;      // px
+uniform float uHY;      // верх горизонта, px сверху
+uniform float uU;       // масштабная единица, px
+float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(vec3(p,1.7));p=p*2.07+vec2(13.1,7.7);a*=.5;}return s;}
+float stars(vec2 p,float cell,float th,float sz){
+  vec2 c=floor(p/cell); float h=h12(c); if(h<th) return 0.;
+  vec2 j=vec2(h12(c+11.3),h12(c+27.1))*.8+.1; vec2 d=p-(c+j)*cell;
+  float b=pow((h-th)/(1.-th),2.); return b*exp(-dot(d,d)/(sz*sz));
+}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
+  float W=uRes.x,H=uRes.y;
+  vec2 n=p/uU;
+  // космос
+  vec3 col=mix(vec3(.018,.02,.045),vec3(.01,.012,.028),clamp(p.y/H,0.,1.));
+  float neb=fbm(n*1.6+vec2(3.,1.));
+  float band=exp(-pow((p.y/H*1.7-(1.-p.x/W)*.9+.05),2.)*9.);           // диагональная полоса справа-сверху
+  float tl=exp(-dot(n-vec2(.35,.1)*W/uU,n-vec2(.35,.1)*W/uU)*1.2);      // облачко слева-сверху
+  col+=vec3(.30,.16,.55)*pow(neb,3.6)*(band*1.3+tl*.35)*.9;
+  col+=vec3(.12,.10,.32)*pow(fbm(n*4.+9.),4.)*band;
+  float sd=max(W,H)/900.;
+  float s=stars(p,7.*sd,.965,.6*sd)*.8+stars(p,19.*sd,.97,1.0*sd)*1.2+stars(p,61.*sd,.95,1.6*sd)*1.6;
+  s+=stars(p,5.*sd,.93,.55*sd)*band*1.2;
+  col+=vec3(.85,.85,1.)*s;
+  // Земля
+  float ER=max(W,700.)*2.7; vec2 ec=vec2(W*.5,uHY+ER);
+  float d=(length(p-ec)-ER)/uU; float xr=(p.x-W*.5)/W;
+  vec3 atm=mix(vec3(1.,.55,.5),vec3(.85,.9,1.),smoothstep(-.5,-.15,xr));
+  atm=mix(atm,vec3(.5,.65,1.),smoothstep(.1,.5,xr));
+  float edgeBoost=.75+.6*exp(-xr*xr*10.)+.5*smoothstep(-.3,-.5,xr);
+  if(d>0.){
+    col+=atm*(exp(-d*55.)*1.25+exp(-d*12.)*.45+exp(-d*4.)*.10)*edgeBoost;
+    col+=vec3(.35,.28,.75)*exp(-d*2.6)*.10;
+  }else{
+    float dd=-d;
+    vec3 surf=vec3(.018,.026,.055)+vec3(.05,.07,.12)*fbm(vec2(p.x/uU*2.2,dd*9.))*exp(-dd*2.2);
+    surf+=atm*(exp(-dd*45.)*.85+exp(-dd*8.)*.12)*edgeBoost;
+    surf+=vec3(.25,.35,.7)*exp(-dd*7.)*.10;
+    col=mix(col,surf,smoothstep(0.,.004,dd));
+    col*=mix(1.,.55,smoothstep(.1,.9,dd));
+  }
+  col*=1.-.35*pow(length((p/vec2(W,H))-.5)*1.25,2.);
+  col+=(h12(p+.5)-.5)/255.;
+  o=vec4(col,1.);
+}
+</script>
+
+<!-- ===================== СТЕКЛЯННОЕ КОЛЬЦО (SDF-трассировка) ===================== -->
+<script id="ringFS" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 o;
+uniform vec2 uRes;
+uniform mat3 uRot;   // объект -> мир
+uniform mat3 uInv;   // мир -> объект
+uniform vec3 uGlow;
+uniform float uGlowAmt;
+uniform float uEnergy;
+uniform float uTanF;
+uniform vec4 uRect;  // прямоугольник холста кольца в UV фоновой текстуры (x,y сверху-слева,w,h)
+uniform sampler2D uBg;
+
+const float R=1.0;
+const vec2  B=vec2(.098,.205);   // полутолщина (радиально), полувысота (вдоль оси)
+const float CR=.092;             // скругление сечения
+const float IOR=1.47;
+const float CAMZ=4.2;
+
+float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+
+float sdRing(vec3 p){
+  vec2 q=vec2(length(p.xz)-R,p.y);
+  vec2 d=abs(q)-B+CR;
+  return length(max(d,0.))+min(max(d.x,d.y),0.)-CR;
+}
+vec3 nrm(vec3 p){
+  const vec2 k=vec2(1,-1); const float h=.0007;
+  return normalize(k.xyy*sdRing(p+k.xyy*h)+k.yyx*sdRing(p+k.yyx*h)+k.yxy*sdRing(p+k.yxy*h)+k.xxx*sdRing(p+k.xxx*h));
+}
+// окружение для отражений (мировые координаты)
+vec3 env(vec3 d){
+  vec3 c=vec3(.012,.01,.03);
+  c+=vec3(.28,.14,.5)*pow(vn(d*2.7+3.),3.)*.9;
+  float hz=exp(-abs(d.y+.2)*10.);
+  c+=mix(vec3(1.,.6,.7),vec3(.65,.75,1.),smoothstep(-.6,.4,d.x))*hz*.95;
+  c+=vec3(1.,.96,1.)*pow(max(dot(d,normalize(vec3(-.55,.62,.55))),0.),48.)*3.4;
+  c+=vec3(.95,.9,1.)*pow(max(dot(d,normalize(vec3(-.45,.55,.7))),0.),6.)*1.1;
+  c+=vec3(.72,.62,1.)*pow(max(dot(d,normalize(vec3(.15,.95,.25))),0.),5.)*.9;
+  c+=vec3(.45,.82,1.)*pow(max(dot(d,normalize(vec3(.85,.25,.45))),0.),10.)*1.7;
+  c+=vec3(1.,.5,.85)*pow(max(dot(d,normalize(vec3(-.95,-.05,.3))),0.),8.)*1.5;
+  c+=vec3(.6,.45,1.)*pow(max(dot(d,normalize(vec3(.3,-.5,.8))),0.),5.)*.7;
+  c+=uGlow*uGlowAmt*.22*(.6+.4*d.y);
+  return c;
+}
+vec3 spec(vec3 n,vec3 v){
+  vec3 l1=normalize(vec3(-.55,.62,.55)),l2=normalize(vec3(.85,.25,.45)),l3=normalize(vec3(-.2,-.6,.7));
+  return vec3(1.)*pow(max(dot(n,normalize(l1-v)),0.),320.)*5.
+        +vec3(.6,.85,1.)*pow(max(dot(n,normalize(l2-v)),0.),180.)*2.2
+        +vec3(.9,.7,1.)*pow(max(dot(n,normalize(l3-v)),0.),90.)*.7;
+}
+// «космические» прожилки внутри стекла (жёстко связаны с объектом)
+vec3 inner(vec3 p){
+  float a=vn(p*1.7+vec3(0,1.7,0));
+  vec3 w=p*2.4+vec3(a*1.8,a*1.3,-a*1.5);                 // закрученная деформация — без «лесенки»
+  float r=pow(1.-abs(2.*vn(w)-1.),9.);
+  float r2=pow(1.-abs(2.*vn(w*1.8+7.)-1.),22.);
+  float neb=pow(vn(p*3.2+4.),2.);
+  vec3 c=mix(vec3(.55,.3,1.),vec3(.35,.62,1.),a)*(r*2.8+neb*1.4+.5)+vec3(1.,.88,1.)*r2*3.4;
+  return mix(c,c*(.4+uGlow*1.4),.45*uGlowAmt)*(.75+uEnergy*.9);
+}
+vec2 toBgUV(vec2 f){ return vec2(uRect.x+f.x*uRect.z, uRect.y+(1.-f.y)*uRect.w); }
+vec2 projectF(vec3 pW,vec3 dW){
+  float s=(-7.-pW.z)/min(dW.z,-.05);
+  vec3 q=pW+dW*s;
+  vec2 sc=q.xy/(CAMZ-q.z)/uTanF;          // в единицах uv холста
+  return (sc*uRes.y+uRes)*.5/uRes;        // 0..1, y вверх
+}
+void main(){
+  vec2 fc=gl_FragCoord.xy;
+  vec2 uv=(fc*2.-uRes)/uRes.y;
+  vec3 roW=vec3(0,0,CAMZ), rdW=normalize(vec3(uv*uTanF,-1.));
+  vec3 ro=uInv*roW, rd=uInv*rdW;
+  float px=2.*uTanF/uRes.y;
+
+  // ограничивающая сфера (с запасом под ореол)
+  float b=dot(ro,rd), c=dot(ro,ro)-1.68*1.68, h=b*b-c;
+  float minD=1e3, tMin=0.; bool hit=false; float t=0.;
+  if(h>0.){
+    t=-b-sqrt(h); float t1=-b+sqrt(h);
+    for(int i=0;i<80;i++){
+      float d=sdRing(ro+rd*t);
+      if(d<minD){minD=d;tMin=t;}
+      if(d<.0006*t){hit=true;break;}
+      t+=d; if(t>t1)break;
+    }
+  }
+  float pw=px*(hit?t:tMin);
+  float cov=hit?1.:clamp(1.-minD/(pw*1.15),0.,1.);
+  vec3 outc=vec3(0); float outa=0.;
+
+  if(cov>0.){
+    vec3 p=ro+rd*(hit?t:tMin);
+    if(!hit) p-=nrm(p)*minD;
+    vec3 dir=rd, light=vec3(0), thr=vec3(1), n2=vec3(0);
+    for(int s=0;s<2;s++){
+      vec3 n=nrm(p);
+      vec3 nW=uRot*n, dW=uRot*dir;
+      float ci=clamp(-dot(dir,n),0.,1.);
+      float F=clamp(.04+.96*pow(1.-ci,4.),0.,1.)*1.2+.03;
+      light+=thr*(F*env(reflect(dW,nW))+spec(nW,dW)+uGlow*uGlowAmt*pow(1.-ci,3.)*.85);
+      thr*=1.-min(F,1.);
+      vec3 rin=refract(dir,n,1./IOR);
+      vec3 q=p-n*.002; float L=0.; vec3 em=vec3(0);
+      for(int k=0;k<2;k++){
+        float tt=0.;
+        for(int i=0;i<36;i++){ float d=-sdRing(q+rin*tt); if(d<.0008)break; tt+=max(d,.003); }
+        for(int j=0;j<4;j++){ em+=inner(q+rin*tt*(float(j)+.5)*.25)*tt*.25; }
+        L+=tt; q+=rin*tt; n2=nrm(q);
+        vec3 ro2=refract(rin,-n2,IOR);
+        if(dot(ro2,ro2)<.5){ rin=reflect(rin,-n2); q-=n2*.002; continue; }
+        rin=ro2; break;
+      }
+      vec3 ab=exp(-L*vec3(.32,.5,.16));
+      light+=thr*vec3(.34,.26,.62)*(1.-exp(-L*2.2))*(.9+uGlowAmt);   // рассеяние света в толще стекла
+      light+=thr*em*2.1*sqrt(ab);
+      thr*=ab;
+      dir=rin; p=q+n2*.003;
+      if(s==1) break;
+      float t2=.01; bool h2=false;
+      for(int i=0;i<44;i++){ float d=sdRing(p+dir*t2); if(d<.0006){h2=true;break;} t2+=d; if(t2>3.2)break; }
+      if(!h2) break;
+      p+=dir*t2;
+    }
+    // фон через стекло: преломлённый луч + хроматическая дисперсия
+    vec2 f0=fc/uRes;
+    vec2 fp=projectF(uRot*p,uRot*dir);
+    vec2 dv=fp-f0;
+    vec3 dWo=uRot*dir;
+    vec3 bg=vec3(texture(uBg,toBgUV(f0+dv*.93)).r, texture(uBg,toBgUV(f0+dv)).g, texture(uBg,toBgUV(f0+dv*1.08)).b);
+    // лучи, ушедшие вбок/назад, видят окружение, а не край текстуры фона
+    bg=mix(env(dWo)*.9, bg, smoothstep(-.05,-.5,dWo.z));
+    vec3 lt=1.-exp(-light*1.05);
+    outc=lt+thr*bg*1.08+thr*env(dWo)*.18;
+    outa=1.;
+  }
+  // ореол состояния
+  float halo=uGlowAmt*exp(-max(minD,0.)*6.5)*.5*smoothstep(1e3,1.,minD);
+  vec3 hc=uGlow*halo;
+  o=vec4(outc*cov+hc*(1.-cov), cov+halo*(1.-cov));
+}
+</script>
+
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }
+</script>
+
+<script>
+'use strict';
+// ---------- утилиты WebGL ----------
+function mkProg(gl, fsId){
+  const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));return s;};
+  const p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,document.getElementById('vs').text));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,document.getElementById(fsId).text));
+  gl.bindAttribLocation(p,0,'a'); gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const u={}; const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name);}
+  return {p,u};
+}
+const $=id=>document.getElementById(id);
+
+// ---------- фон ----------
+const bgC=$('bg');
+const bgGL=bgC.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false,alpha:false});
+const ringC=$('ring');
+const gl=ringC.getContext('webgl2',{premultipliedAlpha:true,alpha:true,antialias:false});
+if(!bgGL||!gl){ document.body.insertAdjacentHTML('beforeend','<div class="toast on">WebGL2 недоступен в этом браузере</div>'); throw new Error('no webgl2'); }
+const BG=mkProg(bgGL,'bgFS');
+const RG=mkProg(gl,'ringFS');
+const bgTex=gl.createTexture();
+
+let layout={hy:0,u:1};
+function renderBackground(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const W=Math.round(innerWidth*dpr), H=Math.round(innerHeight*dpr);
+  bgC.width=W; bgC.height=H;
+  // положение горизонта считаем от сцены кольца на главной (если она видна)
+  const st=$('stage').getBoundingClientRect();
+  if(st.width>0){ layout.hy=(st.top+st.height*.5+st.width*.37+$('scroll').scrollTop)*dpr; layout.u=Math.min(innerWidth,innerHeight*.8,620)*dpr; }
+  else if(!layout.hy){ layout.hy=innerHeight*.42*dpr; layout.u=Math.min(innerWidth,620)*dpr; }
+  bgGL.viewport(0,0,W,H); bgGL.useProgram(BG.p);
+  bgGL.uniform2f(BG.u.uRes,W,H); bgGL.uniform1f(BG.u.uHY,layout.hy); bgGL.uniform1f(BG.u.uU,layout.u);
+  bgGL.drawArrays(bgGL.TRIANGLES,0,3);
+  // та же картинка — текстура для преломления в кольце
+  gl.bindTexture(gl.TEXTURE_2D,bgTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bgC);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  bgRenders++;
+}
+let bgRenders=0;
+
+// ---------- состояния ----------
+const TAU=Math.PI*2;
+const STATES={
+  off:       {label:'VPN ОТКЛЮЧЕН',       btn:'Подключиться', period:18, glow:[.62,.50,1.00], amt:.32, energy:0},
+  connecting:{label:'ПОДКЛЮЧЕНИЕ…',        btn:'Отменить',     period:3.4, glow:[.74,.56,1.00], amt:1.0, energy:.9},
+  on:        {label:'VPN ПОДКЛЮЧЕН',       btn:'Отключиться',  period:26, glow:[.42,.66,1.00], amt:.78, energy:.25},
+  switch:    {label:'СМЕНА СЕРВЕРА…',      btn:'Отменить',     period:9,  glow:[1.00,.66,.24], amt:.85, energy:.45},
+  error:     {label:'ОШИБКА ПОДКЛЮЧЕНИЯ',  btn:'Повторить',    period:30, glow:[1.00,.34,.36], amt:.6,  energy:0},
+};
+let state='off', stTimer=null, connectedAt=0;
+const cur={speed:TAU/18, glow:[.62,.5,1], amt:.32, energy:0};
+let phase=0;
+let animMode=matchMedia('(prefers-reduced-motion: reduce)').matches?0:60;
+let timeScale=1;
+
+function setState(s,{silent}={}){
+  clearTimeout(stTimer); const prev=state; state=s; const S=STATES[s];
+  // плавная смена подписи (перекрёстное затухание)
+  const a=$('st1'),b=$('st2'); const vis=a.style.opacity==='0'?b:a, hid=vis===a?b:a;
+  if(vis.textContent!==S.label){ hid.textContent=S.label; hid.style.opacity='1'; vis.style.opacity='0'; }
+  $('connectTxt').textContent=S.btn;
+  $('powerBtn').setAttribute('aria-label',s==='off'||s==='error'?'Подключить VPN (демо)':'Отключить VPN (демо)');
+  if(s==='connecting') stTimer=setTimeout(()=>setState('on'),2600);
+  if(s==='switch') stTimer=setTimeout(()=>setState('on'),2200);
+  if(s==='on' && prev!=='switch' && prev!=='on') connectedAt=performance.now();
+  if(s==='off'||s==='error') connectedAt=0;
+  kick();
+}
+function toggleConnect(){
+  if(state==='off'||state==='error') setState('connecting');
+  else setState('off');
+}
+
+// ---------- ориентация: только из накопленной фазы (без скачков на границе цикла) ----------
+const T0=0.86, ROLL=0.40;
+function matMul(a,b){const r=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)r[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return r;}
+const rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[1,0,0,0,c,-s,0,s,c];};
+const ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,0,s,0,1,0,-s,0,c];};
+const rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,-s,0,s,c,0,0,0,1];};
+function orientation(ph){
+  // вращение на 360° вокруг вертикали + плавное покачивание вокруг горизонтали + собственный поворот (период шаблона = 2 оборота)
+  return matMul(rz(ROLL),matMul(ry(ph),matMul(rx(T0+0.16*Math.sin(ph*0.5)),ry(ph*0.5))));
+}
+const colMajor=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]];
+const transpose=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]];
+
+// ---------- отрисовка кольца ----------
+let ringScale=1, rect=[0,0,1,1];
+function sizeRing(){
+  const r=ringC.getBoundingClientRect(); if(!r.width) return;
+  const dpr=window.devicePixelRatio||1;
+  ringScale=animMode===30?Math.min(dpr,1.0):Math.min(dpr,1.5);
+  ringC.width=Math.round(r.width*ringScale); ringC.height=Math.round(r.height*ringScale);
+  updateRect();
+  $('resTxt').textContent=ringC.width+'×'+ringC.height+' px';
+}
+function updateRect(){
+  const r=ringC.getBoundingClientRect();
+  rect=[r.left/innerWidth, r.top/innerHeight, r.width/innerWidth, r.height/innerHeight];
+}
+function drawRing(){
+  if(!ringC.width) return;
+  gl.viewport(0,0,ringC.width,ringC.height);
+  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(RG.p);
+  const M=orientation(phase);
+  gl.uniform2f(RG.u.uRes,ringC.width,ringC.height);
+  gl.uniformMatrix3fv(RG.u.uRot,false,colMajor(M));
+  gl.uniformMatrix3fv(RG.u.uInv,false,colMajor(transpose(M)));
+  gl.uniform3fv(RG.u.uGlow,cur.glow); gl.uniform1f(RG.u.uGlowAmt,cur.amt); gl.uniform1f(RG.u.uEnergy,cur.energy);
+  gl.uniform1f(RG.u.uTanF,0.40); gl.uniform4fv(RG.u.uRect,rect);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,bgTex); gl.uniform1i(RG.u.uBg,0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
+// ---------- цикл: ориентация из времени кадра ----------
+let raf=0, lastT=0, frames=0, fpsT=0, fps=0, settled=false;
+const trace=[];      // для автотеста: [фаза, скорость] по кадрам
+let traceOn=false;
+function step(dt){
+  const S=STATES[state];
+  const k1=1-Math.exp(-dt/0.8), k2=1-Math.exp(-dt/0.55);
+  const targetSpeed=animMode===0?0:TAU/S.period;
+  cur.speed+=(targetSpeed-cur.speed)*k1;
+  for(let i=0;i<3;i++) cur.glow[i]+=(S.glow[i]-cur.glow[i])*k2;
+  cur.amt+=(S.amt-cur.amt)*k2; cur.energy+=(S.energy-cur.energy)*k2;
+  if(animMode===0 && Math.abs(cur.speed)<0.004) cur.speed=0;
+  phase+=cur.speed*dt;
+  if(phase>TAU*1e4) phase-=TAU*1e4;   // сдвиг на кратное 4π: ориентация не меняется
+  if(traceOn) trace.push([phase,cur.speed,cur.amt,cur.glow[0],cur.glow[1],cur.glow[2]]);
+  settled=animMode===0 && Math.abs(cur.speed)<1e-4 && Math.abs(S.amt-cur.amt)<1e-3 && Math.abs(S.glow[0]-cur.glow[0])<1e-3 && Math.abs(S.glow[1]-cur.glow[1])<1e-3;
+}
+function loop(now){
+  raf=0;
+  if(document.hidden || !homeVisible()) return;           // свернули или ушли с главной — не рисуем
+  const minDt=animMode===30?1000/30-1.5:0;
+  if(lastT && now-lastT<minDt){ raf=requestAnimationFrame(loop); return; }
+  const dt=lastT?Math.min((now-lastT)/1000,0.1):1/60; lastT=now;
+  step(dt*timeScale); drawRing(); frames++;
+  if(now-fpsT>=1000){ fps=frames*1000/(now-fpsT); frames=0; fpsT=now; showFps(); }
+  if(!settled) raf=requestAnimationFrame(loop);
+}
+function kick(){ if(!raf && !document.hidden && homeVisible()){ lastT=0; fpsT=performance.now(); frames=0; raf=requestAnimationFrame(loop);} }
+function stop(){ if(raf){cancelAnimationFrame(raf); raf=0;} }
+const homeVisible=()=>$('home').classList.contains('on');
+function showFps(){
+  const t=animMode===0?'анимация выкл.':fps.toFixed(1)+' к/с (цель '+animMode+')';
+  $('fpsTxt').textContent=t; $('fpsOverlay').textContent='FPS '+fps.toFixed(1);
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) stop(); else kick(); });
+
+// ---------- демо-данные ----------
+const SERVERS=[['de','Германия',28],['nl','Нидерланды',34],['fi','Финляндия',31],['pl','Польша',39],['ee','Эстония',33],['se','Швеция',41],['fr','Франция',45],['tr','Турция',62]];
+const FLAGS={de:['#000','#dd0000','#ffce00'],nl:['#ae1c28','#fff','#21468b'],fi:null,pl:['#fff','#dc143c'],ee:['#0072ce','#000','#fff'],se:null,fr:null,tr:null};
+function flagHTML(code){
+  if(code==='fi') return 'background:#fff;background-image:linear-gradient(#fff 38%,#003580 38% 62%,#fff 62%),linear-gradient(90deg,transparent 28%,#003580 28% 44%,transparent 44%);background-blend-mode:multiply';
+  if(code==='se') return 'background:#006aa7;background-image:linear-gradient(transparent 40%,#fecc00 40% 60%,transparent 60%),linear-gradient(90deg,transparent 30%,#fecc00 30% 44%,transparent 44%)';
+  if(code==='fr') return 'background:linear-gradient(90deg,#0055a4 33.3%,#fff 33.3% 66.6%,#ef4135 66.6%)';
+  if(code==='tr') return 'background:#e30a17';
+  const c=FLAGS[code], n=c.length, st=c.map((x,i)=>`${x} ${i*100/n}% ${(i+1)*100/n}%`).join(',');
+  return `background:linear-gradient(${st})`;
+}
+let srvIdx=0, auto=true;
+function renderServer(){
+  const s=SERVERS[srvIdx];
+  $('flagBox').setAttribute('style',flagHTML(s[0]));
+  $('srvName').textContent=s[1]; $('srvSub').textContent=auto?'Оптимальный сервер':'Выбран вручную';
+  $('pingTxt').textContent=s[2]+' мс';
+}
+function renderServerList(){
+  const L=$('srvList'); L.innerHTML='';
+  const a=document.createElement('button'); a.className='row'; a.setAttribute('aria-pressed',auto);
+  a.innerHTML=`<span class="ico"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M13 1 2 17h8l-2 12L20 12h-8z" fill="#9a7cff"/></svg></span><div class="grow"><div class="t">Автовыбор</div><div class="s">Лучший сервер и протокол автоматически</div></div>${auto?'<span class="badge">ВЫБРАНО</span>':''}`;
+  a.onclick=()=>{auto=true;srvIdx=0;$('autoSw').setAttribute('aria-checked','true');afterServerChange();};
+  L.appendChild(a);
+  SERVERS.forEach((s,i)=>{
+    const b=document.createElement('button'); b.className='row';
+    b.innerHTML=`<span class="flag" style="${flagHTML(s[0])}"></span><div class="grow"><div class="t">${s[1]}</div><div class="s">демо-сервер</div></div><span class="ping" style="color:${s[2]<40?'#5be07a':s[2]<55?'#ffbf5e':'#ff8a7a'}">${s[2]} мс</span>${!auto&&i===srvIdx?'<span class="badge">ВЫБРАНО</span>':''}`;
+    b.onclick=()=>{auto=false;srvIdx=i;afterServerChange();};
+    L.appendChild(b);
+  });
+}
+function afterServerChange(){
+  renderServer(); renderServerList();
+  if(state==='on'||state==='connecting') setState('switch');
+  toast('Сервер: '+SERVERS[srvIdx][1]+(auto?' (автовыбор)':'')+' — демо');
+}
+const APPS=[['Telegram',true],['YouTube',true],['Браузер',true],['Госуслуги',false],['Сбербанк Онлайн',false],['Ozon',false],['Wildberries',false],['Почта',true]];
+function renderApps(){
+  const L=$('appList'); L.innerHTML='';
+  APPS.forEach((a,i)=>{
+    const r=document.createElement('div'); r.className='row';
+    r.innerHTML=`<div class="grow"><div class="t">${a[0]}</div><div class="s">${a[1]?'Через VPN':'Мимо VPN'}</div></div><button class="switch" role="switch" aria-checked="${a[1]}" aria-label="${a[0]} через VPN"></button>`;
+    r.querySelector('.switch').onclick=()=>{a[1]=!a[1];renderApps();};
+    L.appendChild(r);
+  });
+}
+const CHK=[['Протокол','XHTTP + REALITY'],['Сервер отвечает','да'],['Утечка DNS','не обнаружена'],['Утечка IPv6','не обнаружена'],['Kill Switch','активен']];
+function renderChk(status){
+  $('chk').innerHTML=CHK.map((c,i)=>`<div class="kv"><span>${c[0]}</span><b class="${status==='run'?'warn':'ok'}">${status==='run'?'проверка…':status==='none'?'—':c[1]}</b></div>`).join('');
+}
+
+// статистика (демо)
+let dl=0, ul=0, dlT=70, ulT=30, lastStat=0;
+setInterval(()=>{
+  const on=state==='on';
+  if(on && performance.now()-lastStat>2500){ dlT=40+Math.random()*80; ulT=15+Math.random()*40; lastStat=performance.now(); }
+  dl+=((on?dlT:0)-dl)*.25; ul+=((on?ulT:0)-ul)*.25;
+  $('dl').innerHTML=Math.round(dl)+' <small>Мбит/с</small>'; $('ul').innerHTML=Math.round(ul)+' <small>Мбит/с</small>';
+  let t='00:00:00';
+  if(connectedAt && (state==='on'||state==='switch')){ const s=Math.floor((performance.now()-connectedAt)/1000); t=[s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':'); }
+  $('tm').textContent=t;
+  if(on){ const base=SERVERS[srvIdx][2]; $('pingTxt').textContent=(base+Math.round(Math.random()*4-2))+' мс'; }
+},500);
+
+// ---------- интерфейс ----------
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>e.classList.remove('on'),2200); }
+$('powerBtn').onclick=toggleConnect;
+$('connectBtn').onclick=toggleConnect;
+$('premiumBtn').onclick=()=>toast('Premium — только визуальный элемент прототипа, без оплаты');
+$('autoSw').onclick=e=>{const v=e.currentTarget.getAttribute('aria-checked')!=='true';e.currentTarget.setAttribute('aria-checked',v);toast('Автоподключение '+(v?'включено':'выключено')+' (демо)');};
+$('serverRow').onclick=()=>selectTab('servers');
+$('menuBtn').onclick=()=>{$('sheet').classList.add('on');$('sheetBg').classList.add('on');$('sheetClose').focus();};
+$('sheetClose').onclick=$('sheetBg').onclick=()=>{$('sheet').classList.remove('on');$('sheetBg').classList.remove('on');};
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>selectTab(t.dataset.tab));
+function selectTab(id){
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.tab===id));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===id));
+  $('scroll').scrollTop=0;
+  if(id==='home'){ sizeRing(); kick(); } else stop();
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+document.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-anim]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  animMode=+b.dataset.anim; sizeRing(); showFps(); settled=false;
+  toast(animMode===0?'Анимация выключена':animMode===30?'Экономичный режим: 30 к/с':'Режим 60 к/с');
+});
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ setState(b.dataset.st); toast('Демо-состояние: '+STATES[b.dataset.st].label); });
+$('fpsSw').onclick=e=>{const v=e.currentTarget.getAttribute('aria-checked')!=='true';e.currentTarget.setAttribute('aria-checked',v);$('fpsOverlay').style.display=v?'block':'none';};
+$('runChk').onclick=()=>{renderChk('run');setTimeout(()=>renderChk('ok'),1600);};
+$('scroll').addEventListener('scroll',updateRect,{passive:true});
+
+// самопроверка непрерывности ориентации: 2 полных оборота с шагом кадра 60 Гц
+function rotationSelfTest(){
+  const w=TAU/18, dt=1/60, n=Math.ceil(2*TAU/w/dt)+5; let ph=0, prev=orientation(0), maxA=0, minA=9;
+  for(let i=0;i<n;i++){ ph+=w*dt; const m=orientation(ph);
+    const tr=m[0]*prev[0]+m[3]*prev[3]+m[6]*prev[6]+m[1]*prev[1]+m[4]*prev[4]+m[7]*prev[7]+m[2]*prev[2]+m[5]*prev[5]+m[8]*prev[8];
+    const a=Math.acos(Math.min(1,Math.max(-1,(tr-1)/2))); maxA=Math.max(maxA,a); minA=Math.min(minA,a); prev=m; }
+  const e=orientation(2*TAU), s=orientation(0); let diff=0; for(let i=0;i<9;i++) diff=Math.max(diff,Math.abs(e[i]-s[i]));
+  return {frames:n, maxStepDeg:maxA*180/Math.PI, minStepDeg:minA*180/Math.PI, ratio:maxA/minA, loopDiff:diff};
+}
+const rt=rotationSelfTest();
+$('rotTest').innerHTML=(rt.ratio<1.6&&rt.loopDiff<1e-9?'<span class="ok">без скачков</span>':'<span class="err">скачок!</span>')+` · шаг ${rt.minStepDeg.toFixed(3)}–${rt.maxStepDeg.toFixed(3)}°`;
+
+// ---------- старт ----------
+renderServer(); renderServerList(); renderApps(); renderChk('none');
+if(animMode===0){ document.querySelectorAll('[data-anim]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.anim==='0')); }
+function onResize(){ sizeRing(); renderBackground(); settled=false; drawRing(); kick(); }
+let rzT; addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(onResize,120);});
+onResize(); showFps();
+
+// интерфейс для автотестов
+window.__vne_setPhase=v=>{phase=v;settled=false;drawRing();};
+window.__vne={get phase(){return phase}, get state(){return state}, get fps(){return fps}, get cur(){return cur},
+  set timeScale(v){timeScale=v}, setState, trace, set traceOn(v){traceOn=v}, rt, get bgRenders(){return bgRenders}, orientation};
+</script>
+</body>
+</html>
