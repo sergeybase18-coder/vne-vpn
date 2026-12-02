@@ -1,0 +1,53 @@
+name: VNE client build
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/client-build]
+    paths: ['client/**', '.github/workflows/client-build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: android
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter create --platforms=${{ matrix.platform }} --project-name vne_client .
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - if: matrix.platform == 'android'
+        run: flutter build apk --debug
+      - if: matrix.platform == 'windows'
+        run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android'
+        with:
+          name: VNE-Android-demo
+          path: client/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'windows'
+        with:
+          name: VNE-Windows-demo
+          path: client/build/windows/x64/runner/Release/
+          if-no-files-found: error
