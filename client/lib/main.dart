@@ -27,6 +27,7 @@ const demoCatalog = ServerCatalog([
 ]);
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   // Пока нативное ядро не подключено — имитация (все кандидаты «работают»).
   final engine = FakeVpnEngine(working: {
     for (final s in demoCatalog.servers)
