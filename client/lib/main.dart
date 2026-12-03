@@ -131,7 +131,10 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
     final chosen = _catalog.countries
         .where((c) => c.code == widget.settings.country)
         .firstOrNull;
-    if (chosen != null) _ctrl.choice = ManualCountry(chosen);
+    if (chosen != null) {
+      _ctrl.choice = ManualCountry(chosen);
+      _ctrl.country = chosen;
+    }
     _ctrl.addListener(_changed);
     _engine.snapshot.addListener(_stats);
   }
@@ -328,8 +331,12 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
     // The dialog may still animate out while its TextField uses the controller.
     if (result == null || !mounted) return;
     final old = _catalog;
+    final oldCountry = widget.settings.country;
     try {
       _catalog = ProfileCodec.merge(_catalog, result);
+      if (old.servers.isEmpty && result.countries.isNotEmpty) {
+        widget.settings.country = result.countries.first.code;
+      }
       await _save();
       _ctrl.removeListener(_changed);
       _engine.snapshot.removeListener(_stats);
@@ -339,6 +346,7 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
       _message('Профиль добавлен');
     } catch (_) {
       _catalog = old;
+      widget.settings.country = oldCountry;
       _message('Не удалось сохранить профиль');
     }
   }
