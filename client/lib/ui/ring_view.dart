@@ -50,8 +50,16 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    ui.FragmentProgram.fromAsset('shaders/ring.frag').then((p) => setState(() => _prog = p));
+    ui.FragmentProgram.fromAsset('shaders/ring.frag').then((p) { if (mounted) setState(() => _prog = p); });
     _ticker = createTicker(_tick)..start();
+  }
+
+  @override
+  void didUpdateWidget(covariant RingView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode || oldWidget.state != widget.state) {
+      if (!_ticker.isActive) { _last = Duration.zero; _ticker.start(); }
+    }
   }
 
   void _tick(Duration now) {
@@ -72,6 +80,12 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
     _phase += _speed * dt;
     if (_phase > _tau * 1e4) _phase -= _tau * 1e4; // кратно 4π — ориентация не меняется
     setState(() {});
+    if (widget.mode == AnimMode.off && _speed == 0 &&
+        (_amt - s.amt).abs() < .001 && (_energy - s.energy).abs() < .001 &&
+        List.generate(3, (i) => (_glow[i] - s.glow[i]).abs()).every((v) => v < .001)) {
+      _ticker.stop();
+      _last = Duration.zero;
+    }
   }
 
   // Матрицы 3×3 построчно — как orientation() в прототипе.
