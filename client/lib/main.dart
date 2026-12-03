@@ -68,8 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static const _labels = {
     ConnState.off: 'VPN ОТКЛЮЧЕН',
-    ConnState.connecting: 'ПОДКЛЮЧЕНИЕ…',
-    ConnState.on: 'VPN ПОДКЛЮЧЕН',
+    ConnState.connecting: 'ДЕМО: ПОДКЛЮЧЕНИЕ…',
+    ConnState.on: 'ДЕМО: ПОДКЛЮЧЕНО',
     ConnState.switching: 'СМЕНА СЕРВЕРА…',
     ConnState.error: 'ОШИБКА ПОДКЛЮЧЕНИЯ',
   };
@@ -113,6 +113,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: Stack(children: [
         if (_bg != null) Positioned.fill(child: RawImage(image: _bg, fit: BoxFit.fill)), // неподвижный фон
+        Positioned(
+          top: mq.padding.top + 12,
+          left: 16,
+          right: 16,
+          child: const Text('ДЕМО • ТРАФИК НЕ ЗАЩИЩЁН', textAlign: TextAlign.center, style: TextStyle(color: Colors.amber, fontSize: 12)),
+        ),
         Positioned(
           left: (size.width - ringW * 1.5) / 2,
           top: ringTop + ringW * .42 - ringW * .75,
