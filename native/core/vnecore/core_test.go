@@ -25,9 +25,9 @@ import (
 	"time"
 )
 
-func testCandidate(t *testing.T, port int, cert string) Candidate {
+func testcandidate(t *testing.T, port int, cert string) candidate {
 	t.Helper()
-	return Candidate{ID: "local-test", Country: "de", Protocol: "realityVision", Outbound: map[string]any{
+	return candidate{ID: "local-test", Country: "de", Protocol: "realityVision", Outbound: map[string]any{
 		"protocol": "vless", "settings": map[string]any{"vnext": []any{map[string]any{"address": "127.0.0.1", "port": port, "users": []any{map[string]any{"id": "ed6ea550-6fc9-4c48-bf42-df0087598701", "encryption": "none"}}}}},
 		"streamSettings": map[string]any{"network": "tcp", "security": "tls", "tlsSettings": map[string]any{"serverName": "localhost", "certificates": []any{map[string]any{"usage": "verify", "certificate": []any{cert}}}}},
 	}}
@@ -50,7 +50,12 @@ func startRaw(t *testing.T, cfg map[string]any) *core.Instance {
 	t.Cleanup(func() { v.Close() })
 	return v
 }
-func TestEncryptedVlessTransferAndFailClosedSwap(t *testing.T) {
+func TestEncryptedTransferAndFailClosedSwap(t *testing.T) {
+	for _, network := range []string{"tcp", "xhttp", "hysteria"} {
+		t.Run(network, func(t *testing.T) { encryptedTransfer(t, network) })
+	}
+}
+func encryptedTransfer(t *testing.T, network string) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -68,22 +73,48 @@ func TestEncryptedVlessTransferAndFailClosedSwap(t *testing.T) {
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
-	_ = startRaw(t, map[string]any{"log": map[string]any{"loglevel": "none"}, "inbounds": []any{map[string]any{
+	serverConfig := map[string]any{"log": map[string]any{"loglevel": "none"}, "inbounds": []any{map[string]any{
 		"listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": map[string]any{"decryption": "none", "clients": []any{map[string]any{"id": "ed6ea550-6fc9-4c48-bf42-df0087598701"}}},
 		"streamSettings": map[string]any{"network": "tcp", "security": "tls", "tlsSettings": map[string]any{"certificates": []any{map[string]any{"certificate": []string{cert}, "key": []string{private}}}}},
-	}}, "outbounds": []any{map[string]any{"protocol": "freedom", "settings": map[string]any{"finalRules": []any{map[string]any{"action": "allow", "ip": []string{"127.0.0.0/8"}}}}}}})
+	}}, "outbounds": []any{map[string]any{"protocol": "freedom", "settings": map[string]any{"finalRules": []any{map[string]any{"action": "allow", "ip": []string{"127.0.0.0/8"}}}}}}}
+	inbound := serverConfig["inbounds"].([]any)[0].(map[string]any)
+	stream := inbound["streamSettings"].(map[string]any)
+	stream["network"] = network
+	if network == "xhttp" {
+		stream["xhttpSettings"] = map[string]any{"path": "/vne"}
+	}
+	if network == "hysteria" {
+		inbound["protocol"] = "hysteria"
+		inbound["settings"] = map[string]any{"version": 2, "clients": []any{map[string]any{"auth": "local-test-password"}}}
+		stream["hysteriaSettings"] = map[string]any{"version": 2}
+		stream["tlsSettings"].(map[string]any)["alpn"] = []string{"h3"}
+	}
+	_ = startRaw(t, serverConfig)
 	var hits atomic.Int32
 	body := strings.Repeat("VNE-test-payload", 12000)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); io.WriteString(w, body) }))
 	defer origin.Close()
-	candidate := testCandidate(t, port, cert)
+	candidate := testcandidate(t, port, cert)
+	clientStream := candidate.Outbound["streamSettings"].(map[string]any)
+	clientStream["network"] = network
+	if network == "xhttp" {
+		candidate.Protocol = "xhttpReality"
+		clientStream["xhttpSettings"] = map[string]any{"path": "/vne", "mode": "packet-up"}
+	}
+	if network == "hysteria" {
+		candidate.Protocol = "hysteria2"
+		candidate.Outbound["protocol"] = "hysteria"
+		candidate.Outbound["settings"] = map[string]any{"version": 2, "address": "127.0.0.1", "port": port}
+		clientStream["hysteriaSettings"] = map[string]any{"version": 2, "auth": "local-test-password"}
+		clientStream["tlsSettings"].(map[string]any)["alpn"] = []string{"h3"}
+	}
 	// Round trip through JSON as in the actual platform ABI.
 	raw, _ := json.Marshal(candidate)
 	json.Unmarshal(raw, &candidate)
 	if err := validate(candidate); err != nil {
 		t.Fatal(err)
 	}
-	v, err := newInstance(Request{Candidate: candidate}, false)
+	v, err := newInstance(request{candidate: candidate}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,19 +170,19 @@ func TestEncryptedVlessTransferAndFailClosedSwap(t *testing.T) {
 	}
 }
 func TestProfileRejectsUnsafeTLSAndWrongProtocol(t *testing.T) {
-	c := testCandidate(t, 443, "unused")
+	c := testcandidate(t, 443, "unused")
 	c.Outbound["streamSettings"].(map[string]any)["tlsSettings"].(map[string]any)["allowInsecure"] = true
 	if validate(c) == nil {
 		t.Fatal("accepted insecure TLS")
 	}
-	c = testCandidate(t, 443, "unused")
+	c = testcandidate(t, 443, "unused")
 	c.Outbound["protocol"] = "freedom"
 	if validate(c) == nil {
 		t.Fatal("accepted unencrypted outbound")
 	}
 }
 func TestDNSRulesPrecedeSplitRulesAndDefaultBlocks(t *testing.T) {
-	b, err := config(Request{DirectDomains: []string{"domain:example.org"}, DirectIPs: []string{"0.0.0.0/0"}}, false)
+	b, err := config(request{DirectDomains: []string{"domain:example.org"}, DirectIPs: []string{"0.0.0.0/0"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

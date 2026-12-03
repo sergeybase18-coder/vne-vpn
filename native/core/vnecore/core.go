@@ -77,20 +77,20 @@ func SetProtector(p Protector) {
 	})
 }
 
-type Candidate struct {
+type candidate struct {
 	ID       string         `json:"id"`
 	Country  string         `json:"country"`
 	Protocol string         `json:"protocol"`
 	Outbound map[string]any `json:"outbound"`
 }
-type Request struct {
-	Candidate
-	Fallbacks     []Candidate `json:"fallbacks"`
+type request struct {
+	candidate
+	Fallbacks     []candidate `json:"fallbacks"`
 	DirectDomains []string    `json:"directDomains"`
 	DirectIPs     []string    `json:"directIPs"`
 	TunFD         int         `json:"tunFd"`
 }
-type Snapshot struct {
+type snapshot struct {
 	OK         bool   `json:"ok"`
 	Status     string `json:"status"`
 	Error      string `json:"error,omitempty"`
@@ -106,8 +106,8 @@ type Snapshot struct {
 
 var mu sync.Mutex
 var running *core.Instance
-var current Request
-var snap = Snapshot{OK: true, Status: "stopped"}
+var current request
+var snap = snapshot{OK: true, Status: "stopped"}
 var generation uint64
 var published atomic.Value
 var interrupted atomic.Bool
@@ -137,7 +137,7 @@ func interrupt() {
 	cancelMu.Unlock()
 }
 
-func validate(c Candidate) error {
+func validate(c candidate) error {
 	if c.ID == "" || len(c.Country) != 2 || len(c.Outbound) == 0 {
 		return errors.New("invalid profile")
 	}
@@ -184,7 +184,7 @@ func validate(c Candidate) error {
 	return nil
 }
 
-func config(r Request, tun bool) ([]byte, error) {
+func config(r request, tun bool) ([]byte, error) {
 	rules := []any{
 		map[string]any{"type": "field", "inboundTag": []string{"health"}, "outboundTag": "proxy"},
 		map[string]any{"type": "field", "port": "53", "outboundTag": "proxy"},
@@ -210,7 +210,7 @@ func config(r Request, tun bool) ([]byte, error) {
 	}
 	return json.Marshal(cfg)
 }
-func newInstance(r Request, tun bool) (*core.Instance, error) {
+func newInstance(r request, tun bool) (*core.Instance, error) {
 	b, err := config(r, tun)
 	if err != nil {
 		return nil, err
@@ -229,7 +229,7 @@ func newInstance(r Request, tun bool) (*core.Instance, error) {
 	}
 	return v, nil
 }
-func replace(v *core.Instance, c Candidate) error {
+func replace(v *core.Instance, c candidate) error {
 	if err := validate(c); err != nil {
 		return err
 	}
@@ -327,12 +327,12 @@ func Handle(method, payload string) string {
 		b, _ := json.Marshal(map[string]any{"ok": false, "error": message})
 		return string(b)
 	}
-	var r Request
+	var r request
 	if method == "probe" || method == "start" || method == "switchTo" {
 		if len(payload) > 1024*1024 || json.Unmarshal([]byte(payload), &r) != nil {
 			return fail("Некорректный профиль")
 		}
-		if err := validate(r.Candidate); err != nil {
+		if err := validate(r.candidate); err != nil {
 			return fail("Профиль не поддерживается или небезопасен")
 		}
 		for _, c := range r.Fallbacks {
@@ -348,7 +348,7 @@ func Handle(method, payload string) string {
 			return fail("Не удалось запустить ядро")
 		}
 		defer v.Close()
-		if replace(v, r.Candidate) != nil {
+		if replace(v, r.candidate) != nil {
 			return fail("Ядро отклонило профиль")
 		}
 		ms, err := check(v, true)
@@ -383,7 +383,7 @@ func Handle(method, payload string) string {
 		snap.Status = "starting"
 		publish()
 		snap.Error = ""
-		if replace(running, r.Candidate) != nil {
+		if replace(running, r.candidate) != nil {
 			guard(running)
 			snap.Status = "failed"
 			return fail("Ядро отклонило профиль")
@@ -394,7 +394,7 @@ func Handle(method, payload string) string {
 			snap.Status = "failed"
 			return fail("Соединение не прошло проверку")
 		}
-		setActive(r.Candidate, ms)
+		setActive(r.candidate, ms)
 	case "stop":
 		generation++
 		if running != nil {
@@ -403,7 +403,7 @@ func Handle(method, payload string) string {
 			running = nil
 		}
 		disableKillSwitch()
-		snap = Snapshot{OK: true, Status: "stopped"}
+		snap = snapshot{OK: true, Status: "stopped"}
 	case "status":
 	default:
 		return fail("Неизвестная команда")
@@ -420,7 +420,7 @@ func Handle(method, payload string) string {
 	b, _ := json.Marshal(snap)
 	return string(b)
 }
-func setActive(c Candidate, ms int64) {
+func setActive(c candidate, ms int64) {
 	snap.OK = true
 	snap.Status = "running"
 	snap.ID = c.ID
@@ -464,8 +464,8 @@ func monitor(gen uint64) {
 		guard(running)
 		// Bounded attempts, all in the originally selected country. The TUN and WFP
 		// session stay alive even when every remote server has failed.
-		candidates := append([]Candidate{}, current.Fallbacks...)
-		candidates = append(candidates, current.Candidate)
+		candidates := append([]candidate{}, current.Fallbacks...)
+		candidates = append(candidates, current.candidate)
 		for _, c := range candidates {
 			if interrupted.Load() {
 				break

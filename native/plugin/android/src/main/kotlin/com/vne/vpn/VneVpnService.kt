@@ -65,7 +65,7 @@ class VneVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Always-on restarts first create a blocking interface, then the owner
         // can reconnect from the UI; there is never a fake connected status.
-        if (intent?.action == "android.net.VpnService" && tunnel == null) {
+        if ((intent == null || intent.action == "android.net.VpnService") && tunnel == null) {
             tunnel = Builder().setSession("VNE • защита").setMtu(1280)
                 .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
                 .addRoute("0.0.0.0", 0).addRoute("::", 0).addDnsServer("1.1.1.1").establish()

@@ -19,3 +19,5 @@ packaging/windows/out/
 *.exe
 *.aar
 *.dll
+native/core/.upstream/
+native/core/go.work*

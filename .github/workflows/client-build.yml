@@ -19,6 +19,9 @@ jobs:
         with:
           go-version: '1.27.1'
           cache-dependency-path: native/core/go.sum
+      - name: Prepare reviewed upstream race fix
+        working-directory: native/core
+        run: python prepare_upstream.py
       - name: Native tests and race detector
         working-directory: native/core
         run: go test -race -count=1 -timeout=120s ./vnecore
@@ -60,6 +63,9 @@ jobs:
         with:
           go-version: '1.27.1'
           cache-dependency-path: native/core/go.sum
+      - name: Prepare reviewed upstream race fix
+        working-directory: native/core
+        run: python prepare_upstream.py
       - uses: actions/setup-java@v4
         if: matrix.platform == 'android'
         with:

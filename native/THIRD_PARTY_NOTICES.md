@@ -1,8 +1,8 @@
 # VNE native components
 
-VNE uses unmodified upstream components. Versions are locked in `core/go.mod` and
+VNE uses upstream components with one reviewed MPL-2.0 Xray fix. Versions are locked in `core/go.mod` and
 `core/go.sum`; the Xray revision is `b26a91de4f3294e26a0ad0a970b81a386a41f789`
-(v26.9.30). No code from Claude, Amnezia Client or sing-box is used.
+(v26.9.30). `core/prepare_upstream.py` moves the Hysteria session-manager closed-state read under its existing RWMutex; the rest of Xray is unchanged. No code from Claude, Amnezia Client or sing-box is used.
 
 | Component | Source | License |
 | --- | --- | --- |
