@@ -40,6 +40,14 @@ class ConnectionController extends ChangeNotifier {
   final Set<String> backoff = {};
   Country? _lastCountry;
   StreamSubscription<EngineStatus>? _sub;
+  Future<void> _engineQueue = Future<void>.value();
+
+  Future<void> _serializeEngine(Future<void> Function() operation) {
+    final next = _engineQueue.then((_) => operation());
+    _engineQueue = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+
   int _attempt = 0; // защита от гонок при отмене
 
   void setChoice(CountryChoice c) {
@@ -97,11 +105,15 @@ class ConnectionController extends ChangeNotifier {
       }
       if (r.latencyMs != null) latencyByServer[cand.server.id] = r.latencyMs!;
       try {
-        if (active == null) {
-          await engine.start(cand);
-        } else {
-          await engine.switchTo(cand);
-        }
+        await _serializeEngine(() async {
+          if (attempt != _attempt) return;
+          if (active == null) {
+            await engine.start(cand);
+          } else {
+            await engine.switchTo(cand);
+          }
+          active = cand;
+        });
       } catch (_) {
         if (attempt != _attempt) return;
         backoff.add(cand.toString());
@@ -130,7 +142,10 @@ class ConnectionController extends ChangeNotifier {
   Future<void> disconnect() async {
     final attempt = ++_attempt;
     try {
-      await engine.stop();
+      await _serializeEngine(() async {
+        await engine.stop();
+        active = null;
+      });
     } catch (_) {
       if (attempt == _attempt) _fail('Не удалось остановить туннель');
       return;
@@ -154,6 +169,7 @@ class ConnectionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _attempt++;
     _sub?.cancel();
     super.dispose();
   }
