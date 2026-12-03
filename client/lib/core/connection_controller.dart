@@ -82,23 +82,38 @@ class ConnectionController extends ChangeNotifier {
 
     for (final cand in list) {
       if (attempt != _attempt) return; // отменено
-      final r = await engine.probe(cand);
+      ProbeResult r;
+      try {
+        r = await engine.probe(cand);
+      } catch (_) {
+        if (attempt != _attempt) return;
+        backoff.add(cand.toString());
+        continue;
+      }
       if (attempt != _attempt) return;
       if (!r.ok) {
         backoff.add(cand.toString());
         continue;
       }
       if (r.latencyMs != null) latencyByServer[cand.server.id] = r.latencyMs!;
-      if (active == null) {
-        await engine.start(cand);
-      } else {
-        await engine.switchTo(cand);
+      try {
+        if (active == null) {
+          await engine.start(cand);
+        } else {
+          await engine.switchTo(cand);
+        }
+      } catch (_) {
+        if (attempt != _attempt) return;
+        backoff.add(cand.toString());
+        continue;
       }
+      if (attempt != _attempt) return;
       active = cand;
       backoff.remove(cand.toString());
       _set(ConnState.on);
       return;
     }
+    if (attempt != _attempt) return;
     _fail('Нет доступных серверов: ${c.name}. Выберите другую страну вручную.');
   }
 
@@ -113,8 +128,14 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    _attempt++;
-    await engine.stop();
+    final attempt = ++_attempt;
+    try {
+      await engine.stop();
+    } catch (_) {
+      if (attempt == _attempt) _fail('Не удалось остановить туннель');
+      return;
+    }
+    if (attempt != _attempt) return;
     active = null;
     _set(ConnState.off);
   }
