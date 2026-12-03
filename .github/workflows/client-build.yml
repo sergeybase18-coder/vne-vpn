@@ -126,6 +126,32 @@ jobs:
         if: matrix.platform == 'android'
         working-directory: client
         run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+      - name: Enable emulator acceleration
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          client/android/gradlew --stop
+          rm -rf "$ANDROID_HOME/ndk/28.2.13676358"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch the release APK on Android
+        if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048 -cores 2
+          disable-animations: true
+          script: bash packaging/android/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android' && always()
+        with:
+          name: VNE-Android-runtime-check
+          path: packaging/android/out/
+          if-no-files-found: ignore
       - name: Require elevated Windows UI for restricted service IPC
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -177,6 +203,24 @@ jobs:
           $reply = $reader.ReadLine() | ConvertFrom-Json
           if ($reply.status -ne 'stopped' -or -not $reply.ok) { throw 'Service IPC smoke test failed' }
           $pipe.Dispose()
+          $app = Start-Process "$env:ProgramFiles/VNE/vne_client.exe" -PassThru
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class VneWindowTest {
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+          }
+          '@
+          $visible = $false
+          for ($i=0; $i -lt 30; $i++) {
+            Start-Sleep -Milliseconds 500
+            $app.Refresh()
+            if ($app.HasExited) { throw 'VNE UI exited before its first frame' }
+            if ($app.MainWindowHandle -ne [IntPtr]::Zero -and [VneWindowTest]::IsWindowVisible($app.MainWindowHandle)) { $visible=$true; break }
+          }
+          if (-not $visible) { throw 'VNE Flutter window never displayed its first frame' }
+          Stop-Process -Id $app.Id -Force
+          if ((Get-Service VNEVpn).Status -ne 'Running') { throw 'Closing VNE UI stopped the VPN service' }
           Stop-Service VNEVpn
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'android'
