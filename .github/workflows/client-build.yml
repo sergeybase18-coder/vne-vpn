@@ -31,7 +31,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.38.9'
       - run: flutter create --platforms=${{ matrix.platform }} --project-name vne_client .
+      - name: Remove generated template smoke test
+        shell: bash
+        run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
