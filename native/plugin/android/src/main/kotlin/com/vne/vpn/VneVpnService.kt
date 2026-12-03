@@ -12,9 +12,12 @@ import vnecore.Vnecore
 import vnecore.Protector
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 
 class VneVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
+    private val notices = Executors.newSingleThreadScheduledExecutor()
+    private var lastNotice = ""
     companion object {
         @Volatile var instance: VneVpnService? = null
         @Volatile var ready = CountDownLatch(1)
@@ -27,12 +30,25 @@ class VneVpnService : VpnService() {
         })
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("vne-vpn", "VPN VNE", NotificationManager.IMPORTANCE_LOW))
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "vne-vpn") else Notification.Builder(this)
-        startForeground(39, notification
-            .setContentTitle("VNE VPN")
-            .setContentText("VPN активен. Защита соединения включена.")
-            .setSmallIcon(android.R.drawable.ic_lock_lock).setOngoing(true).build())
+        startForeground(39, notification("Подготовка VPN"))
+        notices.scheduleAtFixedRate({
+            try {
+                val state = JSONObject(Vnecore.handle("status", "{}"))
+                val text = when (state.optString("status")) {
+                    "running" -> "Защищённое соединение установлено"
+                    "starting", "switching" -> "Подключение. Защита трафика включена."
+                    "failed" -> if (state.optBoolean("killSwitch")) "Нет связи с сервером. Трафик заблокирован." else "Защита не подтверждена. Откройте VNE."
+                    else -> "Ожидание подключения"
+                }
+                if (text != lastNotice) { lastNotice = text; manager.notify(39, notification(text)) }
+            } catch (_: Exception) { }
+        }, 1, 3, TimeUnit.SECONDS)
         ready.countDown()
+    }
+    private fun notification(text: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "vne-vpn") else Notification.Builder(this)
+        return builder.setContentTitle("VNE VPN").setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_lock).setOngoing(true).build()
     }
     @Synchronized fun startTunnel(payload: String): String {
         val args = JSONObject(payload)
@@ -74,6 +90,7 @@ class VneVpnService : VpnService() {
     }
     override fun onRevoke() { disconnect(); super.onRevoke() }
     override fun onDestroy() {
+        notices.shutdownNow()
         Vnecore.handle("stop", "{}")
         tunnel?.close(); tunnel = null
         instance = null; ready = CountDownLatch(1)

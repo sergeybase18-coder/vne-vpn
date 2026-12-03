@@ -23,6 +23,7 @@ import (
 	_ "github.com/xtls/xray-core/app/proxyman/outbound"
 	_ "github.com/xtls/xray-core/app/router"
 	_ "github.com/xtls/xray-core/app/stats"
+	"github.com/xtls/xray-core/common"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
@@ -34,6 +35,7 @@ import (
 	_ "github.com/xtls/xray-core/proxy/hysteria"
 	_ "github.com/xtls/xray-core/proxy/tun"
 	_ "github.com/xtls/xray-core/proxy/vless/outbound"
+	"github.com/xtls/xray-core/transport"
 	"github.com/xtls/xray-core/transport/internet"
 	_ "github.com/xtls/xray-core/transport/internet/hysteria"
 	_ "github.com/xtls/xray-core/transport/internet/reality"
@@ -254,7 +256,62 @@ func replace(v *core.Instance, c candidate) error {
 	if old != nil {
 		_ = old.Close()
 	}
-	return core.AddOutboundHandler(v, cfg.Outbound[0])
+	raw, err := core.CreateObject(v, cfg.Outbound[0])
+	if err != nil {
+		return err
+	}
+	h, ok := raw.(outbound.Handler)
+	if !ok {
+		return errors.New("invalid outbound handler")
+	}
+	tracked := &trackedHandler{Handler: h, active: make(map[uint64]context.CancelFunc)}
+	if err := manager.AddHandler(context.Background(), tracked); err != nil {
+		_ = tracked.Close()
+		return err
+	}
+	return nil
+}
+
+// Xray's manager removes a handler from its map without ending existing
+// streams. Track their contexts so a country/protocol switch also stops old
+// flows and does not leave detached connections alive after disconnect.
+type trackedHandler struct {
+	outbound.Handler
+	mutex  sync.Mutex
+	closed bool
+	next   uint64
+	active map[uint64]context.CancelFunc
+}
+
+func (h *trackedHandler) Dispatch(ctx context.Context, link *transport.Link) {
+	ctx, cancel := context.WithCancel(ctx)
+	h.mutex.Lock()
+	if h.closed {
+		h.mutex.Unlock()
+		cancel()
+		common.Close(link.Writer)
+		common.Interrupt(link.Reader)
+		return
+	}
+	h.next++
+	id := h.next
+	h.active[id] = cancel
+	h.mutex.Unlock()
+	defer func() { cancel(); h.mutex.Lock(); delete(h.active, id); h.mutex.Unlock() }()
+	h.Handler.Dispatch(ctx, link)
+}
+func (h *trackedHandler) Close() error {
+	h.mutex.Lock()
+	if h.closed {
+		h.mutex.Unlock()
+		return nil
+	}
+	h.closed = true
+	for _, cancel := range h.active {
+		cancel()
+	}
+	h.mutex.Unlock()
+	return h.Handler.Close()
 }
 func guard(v *core.Instance) {
 	// Removing the proxy makes both explicit routes and the default fail closed.

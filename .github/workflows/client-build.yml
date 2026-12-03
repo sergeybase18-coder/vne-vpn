@@ -87,6 +87,23 @@ jobs:
       - name: Remove generated template smoke test
         shell: bash
         run: rm -f client/test/widget_test.dart
+      - name: Configure VNE Android application identity
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path
+          root=Path('client/android')
+          for path in [root/'app/build.gradle.kts', root/'app/src/main/kotlin/com/example/vne_client/MainActivity.kt']:
+              path.write_text(path.read_text().replace('com.example.vne_client','com.vne.vpn.client'))
+          manifest=root/'app/src/main/AndroidManifest.xml'
+          manifest.write_text(manifest.read_text().replace('android:label="vne_client"','android:label="VNE VPN"'))
+          PYCODE
+      - uses: actions/cache@v4
+        if: matrix.platform == 'android'
+        with:
+          path: ~/.android/debug.keystore
+          key: vne-personal-apk-signing-v1
       - name: Build Android native core from pinned sources
         if: matrix.platform == 'android'
         working-directory: native/core
@@ -108,23 +125,18 @@ jobs:
       - name: Build Android APKs
         if: matrix.platform == 'android'
         working-directory: client
-        run: flutter build apk --debug --split-per-abi --target-platform android-arm64,android-x64
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
       - name: Require elevated Windows UI for restricted service IPC
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          $path = 'client/windows/runner/runner.exe.manifest'
-          $text = Get-Content $path -Raw
-          if ($text.Contains('requestedExecutionLevel')) {
-            $text = $text.Replace('level="asInvoker"', 'level="requireAdministrator"')
-          } else {
-            $text = $text.Replace('</assembly>', '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="requireAdministrator" uiAccess="false" /></requestedPrivileges></security></trustInfo></assembly>')
-          }
-          Set-Content $path $text
+          Add-Content 'client/windows/runner/CMakeLists.txt' 'target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level=''requireAdministrator'' uiAccess=''false''")'
+          $path = 'client/windows/runner/main.cpp'
+          (Get-Content $path -Raw).Replace('L"vne_client"', 'L"VNE VPN"') | Set-Content $path
       - name: Build Windows application
         if: matrix.platform == 'windows'
         working-directory: client
-        run: flutter build windows --release
+        run: flutter build windows --release -v
       - name: Build Windows service and bundle Wintun
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -170,7 +182,7 @@ jobs:
         if: matrix.platform == 'android'
         with:
           name: VNE-Android-APKs
-          path: client/build/app/outputs/flutter-apk/*-debug.apk
+          path: client/build/app/outputs/flutter-apk/*-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'windows'

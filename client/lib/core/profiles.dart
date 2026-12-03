@@ -53,9 +53,10 @@ class ProfileCodec {
 
   static ServerNode _uri(Uri uri, Country country) {
     final q = uri.queryParameters;
-    if (uri.host.isEmpty || !uri.hasPort || uri.port < 1 || uri.port > 65535) {
+    final port = uri.hasPort ? uri.port : 443;
+    if (uri.host.isEmpty || port < 1 || port > 65535) {
       throw const ProfileFormatException(
-        'В профиле нужен адрес сервера и порт',
+        'В профиле нужен корректный адрес сервера и порт',
       );
     }
     if (q['insecure'] == '1' || q['allowInsecure'] == '1') {
@@ -123,7 +124,7 @@ class ProfileCodec {
           'vnext': [
             {
               'address': uri.host,
-              'port': uri.port,
+              'port': port,
               'users': [
                 {
                   'id': id,
@@ -147,7 +148,7 @@ class ProfileCodec {
       protocol = VpnProtocol.hysteria2;
       outbound = {
         'protocol': 'hysteria',
-        'settings': {'version': 2, 'address': uri.host, 'port': uri.port},
+        'settings': {'version': 2, 'address': uri.host, 'port': port},
         'streamSettings': {
           'network': 'hysteria',
           'security': 'tls',
@@ -168,7 +169,7 @@ class ProfileCodec {
       );
     }
     return ServerNode(
-      id: '${country.code}-${uri.host}-${uri.port}',
+      id: '${country.code}-${uri.host}-$port',
       country: country,
       host: uri.host,
       protocols: [protocol],

@@ -39,6 +39,17 @@ void main() {
       );
     },
   );
+  test('Hysteria links without an explicit port use TLS port 443', () {
+    final catalog = ProfileCodec.import(
+      'hy2://secret@vpn.example.org?sni=example.org',
+      country,
+    );
+    expect(
+      catalog.servers.single.configurations[VpnProtocol
+          .hysteria2]!['settings']['port'],
+      443,
+    );
+  });
   test('unsupported transports and insecure TLS are refused', () {
     for (final suffix in [
       'security=none',

@@ -92,7 +92,16 @@ func encryptedTransfer(t *testing.T, network string) {
 	_ = startRaw(t, serverConfig)
 	var hits atomic.Int32
 	body := strings.Repeat("VNE-test-payload", 12000)
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); io.WriteString(w, body) }))
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/stream" {
+			io.WriteString(w, "live\n")
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		io.WriteString(w, body)
+	}))
 	defer origin.Close()
 	candidate := testcandidate(t, port, cert)
 	clientStream := candidate.Outbound["streamSettings"].(map[string]any)
@@ -154,7 +163,36 @@ func encryptedTransfer(t *testing.T, network string) {
 	if string(got) != body {
 		t.Fatalf("encrypted payload mismatch: %d bytes", len(got))
 	}
+	streamCtx, streamCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer streamCancel()
+	streamTransport := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		d, e := xnet.ParseDestination("tcp:" + address)
+		if e != nil {
+			return nil, e
+		}
+		return core.Dial(ctx, v, d)
+	}}
+	defer streamTransport.CloseIdleConnections()
+	streamRequest, _ := http.NewRequestWithContext(streamCtx, "GET", origin.URL+"/stream", nil)
+	streamResponse, err := (&http.Client{Transport: streamTransport}).Do(streamRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer streamResponse.Body.Close()
+	if _, err := io.ReadFull(streamResponse.Body, make([]byte, 5)); err != nil {
+		t.Fatal(err)
+	}
 	guard(v)
+	ended := make(chan error, 1)
+	go func() { _, err := streamResponse.Body.Read(make([]byte, 1)); ended <- err }()
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Fatal("old encrypted stream remained live")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("old stream was not stopped on outbound switch")
+	}
 	before := hits.Load()
 	if _, err := fetch(); err == nil {
 		t.Fatal("removed proxy fell through to direct")
