@@ -80,7 +80,14 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.ctrl.addListener(_onCtrl);
   }
 
-  void _onCtrl() => setState(() {});
+  void _onCtrl() { if (mounted) setState(() {}); }
+
+  @override
+  void dispose() {
+    widget.ctrl.removeListener(_onCtrl);
+    _bg?.dispose();
+    super.dispose();
+  }
 
   Future<void> _ensureBg(Size size, double dpr, double ringCenterY, double ringW) async {
     if (_bgFor == size) return;
@@ -90,7 +97,10 @@ class _HomeScreenState extends State<HomeScreen> {
       horizonYPx: (ringCenterY + ringW * .37) * dpr,
       dpr: dpr,
     );
-    if (mounted) setState(() => _bg = img);
+    if (!mounted || _bgFor != size) { img.dispose(); return; }
+    final old = _bg;
+    setState(() => _bg = img);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
   Rect _ringRectUV(Size screen) {
@@ -146,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
           right: 24,
           top: ringTop + ringW * .9,
           child: Column(children: [
+            const Text('ДЕМО • VPN-туннель не активен', style: TextStyle(fontSize: 12)),
             Text(_labels[c.state]!, style: const TextStyle(letterSpacing: 6, fontSize: 15)),
             if (c.errorText != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c.errorText!, textAlign: TextAlign.center)),
             const SizedBox(height: 16),
