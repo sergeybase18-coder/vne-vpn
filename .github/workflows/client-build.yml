@@ -203,6 +203,7 @@ jobs:
           $reply = $reader.ReadLine() | ConvertFrom-Json
           if ($reply.status -ne 'stopped' -or -not $reply.ok) { throw 'Service IPC smoke test failed' }
           $pipe.Dispose()
+          $env:VNE_STARTUP_TRACE = Join-Path $PWD 'vne-startup.log'
           $app = Start-Process "$env:ProgramFiles/VNE/vne_client.exe" -PassThru
           Add-Type @'
           using System;
@@ -218,7 +219,7 @@ jobs:
             if ($app.HasExited) { throw 'VNE UI exited before its first frame' }
             if ($app.MainWindowHandle -ne [IntPtr]::Zero -and [VneWindowTest]::IsWindowVisible($app.MainWindowHandle)) { $visible=$true; break }
           }
-          if (-not $visible) { throw 'VNE Flutter window never displayed its first frame' }
+          if (-not $visible) { Get-Content vne-startup.log -ErrorAction SilentlyContinue; throw 'VNE Flutter window never displayed its first frame' }
           Stop-Process -Id $app.Id -Force
           if ((Get-Service VNEVpn).Status -ne 'Running') { throw 'Closing VNE UI stopped the VPN service' }
           Stop-Service VNEVpn

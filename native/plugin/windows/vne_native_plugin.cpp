@@ -9,6 +9,12 @@
 #include <optional>
 namespace vne {
 constexpr UINT kComplete=WM_APP+0x39;
+// Opt-in CI startup tracing contains method names only, never profile payloads.
+void Trace(const char* text) {
+ char path[MAX_PATH];
+ const DWORD size=GetEnvironmentVariableA("VNE_STARTUP_TRACE",path,MAX_PATH);
+ if(size>0 && size<MAX_PATH){std::ofstream file(path,std::ios::app);file<<text<<std::endl;}
+}
 using Value=flutter::EncodableValue;
 std::string Quote(const std::string& value) {
  std::string out="\"";
@@ -63,9 +69,11 @@ std::string Rpc(const std::string& method,const std::string& payload) {
 }
 void Plugin::RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar){registrar->AddPlugin(std::make_unique<Plugin>(registrar));}
 Plugin::Plugin(flutter::PluginRegistrarWindows* registrar):registrar_(registrar),state_(std::make_shared<State>()){
- state_->window=GetAncestor(registrar->GetView()->GetNativeWindow(),GA_ROOT);
+ Trace("plugin attached");
+ state_->window=registrar->GetView()->GetNativeWindow();
  delegate_=registrar->RegisterTopLevelWindowProcDelegate([this](HWND,UINT message,WPARAM,LPARAM)->std::optional<LRESULT>{
   if(message!=kComplete)return std::nullopt;
+  Trace("completion dispatched");
   std::vector<std::function<void()>> ready;
   {std::lock_guard<std::mutex> lock(state_->mutex);ready.swap(state_->pending);}
   for(auto& fn:ready)fn();return 0;
@@ -79,6 +87,7 @@ Plugin::~Plugin(){
 }
 void Plugin::Handle(const flutter::MethodCall<Value>& call,std::unique_ptr<flutter::MethodResult<Value>> result) {
  const std::string method=call.method_name();
+ Trace(method.c_str());
  std::string payload="{}";if(call.arguments())if(const auto p=std::get_if<std::string>(call.arguments()))payload=*p;
  if(method=="apps"){result->Success(Value("[]"));return;}
  if(method=="vpnSettings"){result->Success();return;}
@@ -90,7 +99,10 @@ void Plugin::Handle(const flutter::MethodCall<Value>& call,std::unique_ptr<flutt
   catch(const std::exception&){error="Служба VNE недоступна. Установите VNE Setup и запустите приложение от администратора.";}
   std::lock_guard<std::mutex> lock(state->mutex);if(!state->alive)return;
   state->pending.push_back([reply,error,completion]{if(error.empty())completion->Success(reply);else completion->Error("VPN",error);});
-  PostMessageW(state->window,kComplete,0,0);
+  // Registration precedes SetChildContent in the generated runner. Resolve
+  // the top-level parent when completing a call, after the view is attached.
+  Trace("completion queued");
+  if(!PostMessageW(GetAncestor(state->window,GA_ROOT),kComplete,0,0))Trace("post failed");
  }).detach();
 }
 }
