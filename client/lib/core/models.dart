@@ -38,6 +38,7 @@ class ServerNode {
     required this.country,
     required this.host,
     required this.protocols,
+    this.configurations = const {},
   });
 
   final String id;
@@ -46,6 +47,7 @@ class ServerNode {
 
   /// Протоколы, поднятые на этом сервере.
   final List<VpnProtocol> protocols;
+  final Map<VpnProtocol, Map<String, dynamic>> configurations;
 }
 
 /// Результат проверки сервера по протоколу (настоящая проверка — загрузка ≥100 КБ, §5.3).

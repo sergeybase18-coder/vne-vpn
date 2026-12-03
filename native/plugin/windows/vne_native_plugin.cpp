@@ -1,0 +1,96 @@
+#include "vne_native_plugin.h"
+#include <windows.h>
+#include <wincrypt.h>
+#include <shlobj.h>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <stdexcept>
+#include <optional>
+namespace vne {
+constexpr UINT kComplete=WM_APP+0x39;
+using Value=flutter::EncodableValue;
+std::string Quote(const std::string& value) {
+ std::string out="\"";
+ for(unsigned char c:value) {
+  if(c=='\"'||c=='\\'){out+='\\';out+=static_cast<char>(c);}
+  else if(c=='\n')out+="\\n";
+  else if(c=='\r')out+="\\r";
+  else if(c=='\t')out+="\\t";
+  else if(c<32)throw std::runtime_error("invalid control character");
+  else out+=static_cast<char>(c);
+ }
+ return out+'\"';
+}
+std::filesystem::path StoragePath() {
+ PWSTR path=nullptr;
+ if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))throw std::runtime_error("storage unavailable");
+ std::filesystem::path dir(path);CoTaskMemFree(path);dir/=L"VNE";
+ std::filesystem::create_directories(dir);return dir/L"profiles.dat";
+}
+Value Storage(const std::string& method,const std::string& payload) {
+ const auto path=StoragePath();
+ if(method=="save") {
+  DATA_BLOB input{static_cast<DWORD>(payload.size()),reinterpret_cast<BYTE*>(const_cast<char*>(payload.data()))},output{};
+  if(!CryptProtectData(&input,L"VNE profiles",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&output))throw std::runtime_error("encryption failed");
+  const auto temp=path.wstring()+L".tmp";
+  std::ofstream file(temp,std::ios::binary|std::ios::trunc);
+  file.write(reinterpret_cast<char*>(output.pbData),output.cbData);LocalFree(output.pbData);file.close();
+  if(!file || !MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("save failed");
+  return Value(true);
+ }
+ if(!std::filesystem::exists(path))return Value();
+ if(std::filesystem::file_size(path)>2097152)throw std::runtime_error("storage too large");
+ std::ifstream file(path,std::ios::binary);std::string encrypted((std::istreambuf_iterator<char>(file)),{});
+ DATA_BLOB input{static_cast<DWORD>(encrypted.size()),reinterpret_cast<BYTE*>(encrypted.data())},output{};
+ if(!CryptUnprotectData(&input,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&output))throw std::runtime_error("decryption failed");
+ std::string text(reinterpret_cast<char*>(output.pbData),output.cbData);LocalFree(output.pbData);return Value(text);
+}
+std::string Rpc(const std::string& method,const std::string& payload) {
+ constexpr wchar_t pipe[]=L"\\\\.\\pipe\\VNE-VPN-v1";
+ if(!WaitNamedPipeW(pipe,3000))throw std::runtime_error("service unavailable");
+ HANDLE h=CreateFileW(pipe,GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
+ if(h==INVALID_HANDLE_VALUE)throw std::runtime_error("service unavailable");
+ std::string request="{\"method\":"+Quote(method)+",\"payload\":"+Quote(payload)+"}\n";
+ DWORD sent=0;
+ if(!WriteFile(h,request.data(),static_cast<DWORD>(request.size()),&sent,nullptr)||sent!=request.size()){CloseHandle(h);throw std::runtime_error("write failed");}
+ std::string response;char buf[4096];DWORD read=0;
+ while(ReadFile(h,buf,sizeof(buf),&read,nullptr)&&read>0) {
+  response.append(buf,read);if(response.size()>1048576){CloseHandle(h);throw std::runtime_error("response too large");}
+  if(response.back()=='\n')break;
+ }
+ CloseHandle(h);if(response.empty())throw std::runtime_error("service did not respond");return response;
+}
+void Plugin::RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar){registrar->AddPlugin(std::make_unique<Plugin>(registrar));}
+Plugin::Plugin(flutter::PluginRegistrarWindows* registrar):registrar_(registrar),state_(std::make_shared<State>()){
+ state_->window=registrar->GetView()->GetNativeWindow();
+ delegate_=registrar->RegisterTopLevelWindowProcDelegate([this](HWND,UINT message,WPARAM,LPARAM)->std::optional<LRESULT>{
+  if(message!=kComplete)return std::nullopt;
+  std::vector<std::function<void()>> ready;
+  {std::lock_guard<std::mutex> lock(state_->mutex);ready.swap(state_->pending);}
+  for(auto& fn:ready)fn();return 0;
+ });
+ channel_=std::make_unique<flutter::MethodChannel<Value>>(registrar->messenger(),"vne/engine",&flutter::StandardMethodCodec::GetInstance());
+ channel_->SetMethodCallHandler([this](const auto& call,auto result){Handle(call,std::move(result));});
+}
+Plugin::~Plugin(){
+ channel_->SetMethodCallHandler(nullptr);registrar_->UnregisterTopLevelWindowProcDelegate(delegate_);
+ std::lock_guard<std::mutex> lock(state_->mutex);state_->alive=false;state_->pending.clear();
+}
+void Plugin::Handle(const flutter::MethodCall<Value>& call,std::unique_ptr<flutter::MethodResult<Value>> result) {
+ const std::string method=call.method_name();
+ std::string payload="{}";if(call.arguments())if(const auto p=std::get_if<std::string>(call.arguments()))payload=*p;
+ if(method=="apps"){result->Success(Value("[]"));return;}
+ if(method=="vpnSettings"){result->Success();return;}
+ if(method!="probe"&&method!="status"&&method!="start"&&method!="switchTo"&&method!="stop"&&method!="save"&&method!="load"){result->NotImplemented();return;}
+ auto completion=std::shared_ptr<flutter::MethodResult<Value>>(std::move(result));auto state=state_;
+ std::thread([state,method,payload,completion]{
+  Value reply;std::string error;
+  try{reply=(method=="save"||method=="load")?Storage(method,payload):Value(Rpc(method,payload));}
+  catch(const std::exception&){error="Служба VNE недоступна. Установите VNE Setup и запустите приложение от администратора.";}
+  std::lock_guard<std::mutex> lock(state->mutex);if(!state->alive)return;
+  state->pending.push_back([reply,error,completion]{if(error.empty())completion->Success(reply);else completion->Error("VPN",error);});
+  PostMessageW(state->window,kComplete,0,0);
+ }).detach();
+}
+}

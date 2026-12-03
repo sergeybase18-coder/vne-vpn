@@ -44,7 +44,10 @@ class ConnectionController extends ChangeNotifier {
 
   Future<void> _serializeEngine(Future<void> Function() operation) {
     final next = _engineQueue.then((_) => operation());
-    _engineQueue = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _engineQueue = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     return next;
   }
 
@@ -55,7 +58,9 @@ class ConnectionController extends ChangeNotifier {
     if (c is ManualCountry) _lastCountry = c.country;
     notifyListeners();
     // Смена страны пользователем при активном туннеле — переподключение в новой стране.
-    if (state == ConnState.on || state == ConnState.switching || state == ConnState.connecting) {
+    if (state == ConnState.on ||
+        state == ConnState.switching ||
+        state == ConnState.connecting) {
       connect(switching: true);
     }
   }
@@ -92,7 +97,11 @@ class ConnectionController extends ChangeNotifier {
       if (attempt != _attempt) return; // отменено
       ProbeResult r;
       try {
-        r = await engine.probe(cand);
+        // Native start arms the TUN/kill switch before the first handshake and
+        // verifies the real tunnel. Preflight probing here would delay protection.
+        r = engine is MethodChannelVpnEngine
+            ? const ProbeResult(ok: true)
+            : await engine.probe(cand);
       } catch (_) {
         if (attempt != _attempt) return;
         backoff.add(cand.toString());
@@ -130,8 +139,30 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void _onEngineStatus(EngineStatus s) {
+    final native = engine;
+    if (native is MethodChannelVpnEngine) {
+      // The service performs failover even when the Flutter window is closed.
+      if (_stopping || state == ConnState.connecting) return;
+      if (s == EngineStatus.running) {
+        active = native.activeCandidate;
+        country = active?.server.country;
+        if (country != null) _lastCountry = country;
+        _set(ConnState.on);
+      } else if (s == EngineStatus.switching) {
+        _set(ConnState.switching);
+      } else if (s == EngineStatus.failed && state != ConnState.off) {
+        _fail('Соединение прервано. Kill Switch блокирует трафик.');
+      } else if (s == EngineStatus.stopped && state == ConnState.on) {
+        active = null;
+        _set(ConnState.off);
+      }
+      return;
+    }
     // Обрыв/деградация в работе — резерв внутри той же страны.
-    if ((s == EngineStatus.failed || s == EngineStatus.stopped) && state == ConnState.on && country != null && !_stopping) {
+    if ((s == EngineStatus.failed || s == EngineStatus.stopped) &&
+        state == ConnState.on &&
+        country != null &&
+        !_stopping) {
       final failed = active?.toString();
       if (failed != null) backoff.add(failed);
       _set(ConnState.switching);

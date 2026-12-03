@@ -4,12 +4,16 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'profiles.dart';
 
 import 'package:flutter/services.dart';
 
 import 'models.dart';
 
-enum EngineStatus { stopped, starting, running, failed }
+enum EngineStatus { stopped, starting, running, switching, failed }
 
 abstract class VpnEngine {
   /// Настоящая проверка кандидата (handshake + загрузка ≥100 КБ, ARCHITECTURE.md §5.3).
@@ -27,50 +31,113 @@ abstract class VpnEngine {
   Stream<EngineStatus> get status;
 }
 
-/// Реализация через платформенный канал (нативная часть — следующие этапы).
+/// Native services own the TUN and health monitoring, including in background.
 class MethodChannelVpnEngine implements VpnEngine {
-  MethodChannelVpnEngine()
-      : _ch = const MethodChannel('vne/engine'),
-        _ev = const EventChannel('vne/engine/status');
+  MethodChannelVpnEngine({required this.catalog, required this.settings});
+  final ServerCatalog catalog;
+  final VpnSettings settings;
+  static const channel = MethodChannel('vne/engine');
+  final snapshot = ValueNotifier<Map<String, dynamic>>({});
+  late final Stream<EngineStatus> _status =
+      Stream<void>.periodic(const Duration(seconds: 2))
+          .asyncMap((_) async {
+            try {
+              final data = await call('status');
+              snapshot.value = data;
+              return EngineStatus.values.firstWhere(
+                (s) => s.name == data['status'],
+                orElse: () => EngineStatus.failed,
+              );
+            } catch (_) {
+              return EngineStatus.failed;
+            }
+          })
+          .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
+  static Future<Map<String, dynamic>> call(
+    String method, [
+    Map<String, dynamic> args = const {},
+  ]) async {
+    final raw = await channel.invokeMethod<String>(method, jsonEncode(args));
+    final data = jsonDecode(raw ?? '{}') as Map<String, dynamic>;
+    if (data['ok'] != true)
+      throw PlatformException(
+        code: 'VPN',
+        message: data['error'] as String? ?? 'Ошибка VPN',
+      );
+    return data;
+  }
 
-  final MethodChannel _ch;
-  final EventChannel _ev;
-
-  Map<String, Object> _args(Candidate c) => {
-        'server': c.server.id,
-        'host': c.server.host,
-        'protocol': c.protocol.name,
-      };
-
-  @override
-  Future<ProbeResult> probe(Candidate c) async {
-    final r = await _ch.invokeMapMethod<String, Object?>('probe', _args(c));
-    return ProbeResult(
-      ok: r?['ok'] == true,
-      latencyMs: r?['latencyMs'] as int?,
-      error: r?['error'] as String?,
-    );
+  Map<String, dynamic> candidate(Candidate c) => {
+    'id': c.server.id,
+    'country': c.server.country.code,
+    'protocol': c.protocol.name,
+    'outbound': c.server.configurations[c.protocol] ?? {},
+  };
+  Map<String, dynamic> _args(Candidate c) => {
+    ...candidate(c),
+    'directDomains': settings.directDomains,
+    'directIPs': settings.directIPs,
+    'excludedApps': settings.excludedApps,
+    'fallbacks': [
+      for (final server in catalog.inCountry(c.server.country))
+        for (final p in server.protocols)
+          if (server.id != c.server.id || p != c.protocol)
+            candidate(Candidate(server, p)),
+    ],
+  };
+  Candidate? get activeCandidate {
+    final data = snapshot.value;
+    for (final server in catalog.servers) {
+      if (server.id == data['id']) {
+        for (final p in server.protocols) {
+          if (p.name == data['protocol']) return Candidate(server, p);
+        }
+      }
+    }
+    return null;
   }
 
   @override
-  Future<void> start(Candidate c) => _ch.invokeMethod('start', _args(c));
+  Future<ProbeResult> probe(Candidate c) async {
+    try {
+      final r = await call('probe', candidate(c));
+      return ProbeResult(
+        ok: true,
+        latencyMs: (r['latencyMs'] as num?)?.toInt(),
+      );
+    } catch (_) {
+      return const ProbeResult(
+        ok: false,
+        error: 'Сервер не отвечает через VPN',
+      );
+    }
+  }
 
   @override
-  Future<void> switchTo(Candidate c) => _ch.invokeMethod('switchTo', _args(c));
+  Future<void> start(Candidate c) async {
+    await call('start', _args(c));
+  }
 
   @override
-  Future<void> stop() => _ch.invokeMethod('stop');
+  Future<void> switchTo(Candidate c) async {
+    await call('switchTo', _args(c));
+  }
 
   @override
-  Stream<EngineStatus> get status => _ev
-      .receiveBroadcastStream()
-      .map((e) => EngineStatus.values.firstWhere((s) => s.name == e, orElse: () => EngineStatus.failed));
+  Future<void> stop() async {
+    await call('stop');
+  }
+
+  @override
+  Stream<EngineStatus> get status => _status;
 }
 
 /// Имитация ядра для интерфейса и тестов: [working] — кандидаты, которые «работают».
 class FakeVpnEngine implements VpnEngine {
-  FakeVpnEngine({Set<String>? working, this.delay = const Duration(milliseconds: 300)})
-      : working = working ?? {};
+  FakeVpnEngine({
+    Set<String>? working,
+    this.delay = const Duration(milliseconds: 300),
+  }) : working = working ?? {};
 
   final Set<String> working;
   final Duration delay;
@@ -81,7 +148,11 @@ class FakeVpnEngine implements VpnEngine {
   Future<ProbeResult> probe(Candidate c) async {
     await Future<void>.delayed(delay);
     final ok = working.contains(c.toString());
-    return ProbeResult(ok: ok, latencyMs: ok ? 30 : null, error: ok ? null : 'timeout');
+    return ProbeResult(
+      ok: ok,
+      latencyMs: ok ? 30 : null,
+      error: ok ? null : 'timeout',
+    );
   }
 
   @override

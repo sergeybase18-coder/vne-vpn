@@ -29,7 +29,13 @@ class RingLook {
 enum AnimMode { fps60, fps30, off }
 
 class RingView extends StatefulWidget {
-  const RingView({super.key, required this.state, required this.background, required this.bgRect, this.mode = AnimMode.fps60});
+  const RingView({
+    super.key,
+    required this.state,
+    required this.background,
+    required this.bgRect,
+    this.mode = AnimMode.fps60,
+  });
   final ConnState state;
   final ui.Image? background; // статичный фон (для преломления)
   final Rect Function() bgRect; // прямоугольник холста кольца в UV фона (0..1)
@@ -39,7 +45,8 @@ class RingView extends StatefulWidget {
   State<RingView> createState() => _RingViewState();
 }
 
-class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin {
+class _RingViewState extends State<RingView>
+    with SingleTickerProviderStateMixin {
   static const _tau = math.pi * 2, _t0 = 0.86, _roll = 0.40;
   ui.FragmentProgram? _prog;
   late final Ticker _ticker;
@@ -50,7 +57,9 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    ui.FragmentProgram.fromAsset('shaders/ring.frag').then((p) { if (mounted) setState(() => _prog = p); });
+    ui.FragmentProgram.fromAsset('shaders/ring.frag').then((p) {
+      if (mounted) setState(() => _prog = p);
+    });
     _ticker = createTicker(_tick)..start();
   }
 
@@ -58,14 +67,21 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
   void didUpdateWidget(covariant RingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mode != widget.mode || oldWidget.state != widget.state) {
-      if (!_ticker.isActive) { _last = Duration.zero; _ticker.start(); }
+      if (!_ticker.isActive) {
+        _last = Duration.zero;
+        _ticker.start();
+      }
     }
   }
 
   void _tick(Duration now) {
-    final minDt = widget.mode == AnimMode.fps30 ? const Duration(microseconds: 31800) : Duration.zero;
+    final minDt = widget.mode == AnimMode.fps30
+        ? const Duration(microseconds: 31800)
+        : Duration.zero;
     if (_last != Duration.zero && now - _last < minDt) return;
-    final dt = _last == Duration.zero ? 1 / 60 : math.min((now - _last).inMicroseconds / 1e6, 0.1);
+    final dt = _last == Duration.zero
+        ? 1 / 60
+        : math.min((now - _last).inMicroseconds / 1e6, 0.1);
     _last = now;
     final s = RingLook.byState[widget.state]!;
     final k1 = 1 - math.exp(-dt / 0.8), k2 = 1 - math.exp(-dt / 0.55);
@@ -78,11 +94,17 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
     _amt += (s.amt - _amt) * k2;
     _energy += (s.energy - _energy) * k2;
     _phase += _speed * dt;
-    if (_phase > _tau * 1e4) _phase -= _tau * 1e4; // кратно 4π — ориентация не меняется
+    if (_phase > _tau * 1e4)
+      _phase -= _tau * 1e4; // кратно 4π — ориентация не меняется
     setState(() {});
-    if (widget.mode == AnimMode.off && _speed == 0 &&
-        (_amt - s.amt).abs() < .001 && (_energy - s.energy).abs() < .001 &&
-        List.generate(3, (i) => (_glow[i] - s.glow[i]).abs()).every((v) => v < .001)) {
+    if (widget.mode == AnimMode.off &&
+        _speed == 0 &&
+        (_amt - s.amt).abs() < .001 &&
+        (_energy - s.energy).abs() < .001 &&
+        List.generate(
+          3,
+          (i) => (_glow[i] - s.glow[i]).abs(),
+        ).every((v) => v < .001)) {
       _ticker.stop();
       _last = Duration.zero;
     }
@@ -90,14 +112,47 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
 
   // Матрицы 3×3 построчно — как orientation() в прототипе.
   static List<double> _mul(List<double> a, List<double> b) => [
-        for (var i = 0; i < 3; i++)
-          for (var j = 0; j < 3; j++) a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]
-      ];
-  static List<double> _rx(double a) => [1, 0, 0, 0, math.cos(a), -math.sin(a), 0, math.sin(a), math.cos(a)];
-  static List<double> _ry(double a) => [math.cos(a), 0, math.sin(a), 0, 1, 0, -math.sin(a), 0, math.cos(a)];
-  static List<double> _rz(double a) => [math.cos(a), -math.sin(a), 0, math.sin(a), math.cos(a), 0, 0, 0, 1];
-  static List<double> orientation(double ph) =>
-      _mul(_rz(_roll), _mul(_ry(ph), _mul(_rx(_t0 + 0.16 * math.sin(ph * 0.5)), _ry(ph * 0.5))));
+    for (var i = 0; i < 3; i++)
+      for (var j = 0; j < 3; j++)
+        a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j],
+  ];
+  static List<double> _rx(double a) => [
+    1,
+    0,
+    0,
+    0,
+    math.cos(a),
+    -math.sin(a),
+    0,
+    math.sin(a),
+    math.cos(a),
+  ];
+  static List<double> _ry(double a) => [
+    math.cos(a),
+    0,
+    math.sin(a),
+    0,
+    1,
+    0,
+    -math.sin(a),
+    0,
+    math.cos(a),
+  ];
+  static List<double> _rz(double a) => [
+    math.cos(a),
+    -math.sin(a),
+    0,
+    math.sin(a),
+    math.cos(a),
+    0,
+    0,
+    0,
+    1,
+  ];
+  static List<double> orientation(double ph) => _mul(
+    _rz(_roll),
+    _mul(_ry(ph), _mul(_rx(_t0 + 0.16 * math.sin(ph * 0.5)), _ry(ph * 0.5))),
+  );
 
   @override
   void dispose() {
@@ -111,13 +166,29 @@ class _RingViewState extends State<RingView> with SingleTickerProviderStateMixin
     if (prog == null || bg == null) return const SizedBox.expand();
     return CustomPaint(
       size: Size.infinite,
-      painter: _RingPainter(prog.fragmentShader(), bg, orientation(_phase), _glow, _amt, _energy, widget.bgRect()),
+      painter: _RingPainter(
+        prog.fragmentShader(),
+        bg,
+        orientation(_phase),
+        _glow,
+        _amt,
+        _energy,
+        widget.bgRect(),
+      ),
     );
   }
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.sh, this.bg, this.m, this.glow, this.amt, this.energy, this.rect);
+  _RingPainter(
+    this.sh,
+    this.bg,
+    this.m,
+    this.glow,
+    this.amt,
+    this.energy,
+    this.rect,
+  );
   final ui.FragmentShader sh;
   final ui.Image bg;
   final List<double> m, glow;

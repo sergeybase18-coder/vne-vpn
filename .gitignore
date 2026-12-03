@@ -7,3 +7,15 @@ id_*
 *.p12
 *.keystore
 *.jks
+client/.dart_tool/
+client/.flutter-plugins*
+client/build/
+client/android/
+client/windows/
+native/plugin/android/libs/
+native/plugin/android/.gradle/
+native/plugin/build/
+packaging/windows/out/
+*.exe
+*.aar
+*.dll

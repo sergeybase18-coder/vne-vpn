@@ -1,7 +1,7 @@
 name: vne_client
 description: VNE — личный VPN-клиент (Android, Windows). Не для публикации.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  vne_native:
+    path: ../native/plugin
 
 dev_dependencies:
   flutter_test:

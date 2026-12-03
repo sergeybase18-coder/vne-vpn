@@ -1,0 +1,20 @@
+# VNE native components
+
+VNE uses unmodified upstream components. Versions are locked in `core/go.mod` and
+`core/go.sum`; the Xray revision is `b26a91de4f3294e26a0ad0a970b81a386a41f789`
+(v26.9.30). No code from Claude, Amnezia Client or sing-box is used.
+
+| Component | Source | License |
+| --- | --- | --- |
+| Xray-core | https://github.com/XTLS/Xray-core | MPL-2.0 |
+| gVisor | https://github.com/google/gvisor | Apache-2.0 |
+| WireGuard for Windows firewall and IP configuration library | https://git.zx2c4.com/wireguard-windows | MIT |
+| Wintun 0.14.1 binary | https://www.wintun.net/ | Wintun binary redistribution license (bundled with Windows installer) |
+| go-winio 0.6.2 | https://github.com/microsoft/go-winio | MIT |
+| Go and gomobile | https://go.dev/ | BSD-3-Clause |
+| Flutter | https://github.com/flutter/flutter | BSD-3-Clause |
+
+Android uses VpnService directly. Windows uses a separate LocalSystem service;
+its named pipe allows only SYSTEM and elevated local administrators. Included
+WireGuard code is a firewall helper, not an implemented AmneziaWG protocol.
+NaiveProxy and AmneziaWG profiles are rejected explicitly by this build.

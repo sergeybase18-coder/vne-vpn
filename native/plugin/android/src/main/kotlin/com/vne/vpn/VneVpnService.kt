@@ -1,0 +1,82 @@
+package com.vne.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import org.json.JSONObject
+import vnecore.Vnecore
+import vnecore.Protector
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class VneVpnService : VpnService() {
+    private var tunnel: ParcelFileDescriptor? = null
+    companion object {
+        @Volatile var instance: VneVpnService? = null
+        @Volatile var ready = CountDownLatch(1)
+    }
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Vnecore.setProtector(object : Protector {
+            override fun protect(fd: Long): Boolean = this@VneVpnService.protect(fd.toInt())
+        })
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("vne-vpn", "VPN VNE", NotificationManager.IMPORTANCE_LOW))
+        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "vne-vpn") else Notification.Builder(this)
+        startForeground(39, notification
+            .setContentTitle("VNE VPN")
+            .setContentText("VPN активен. Защита соединения включена.")
+            .setSmallIcon(android.R.drawable.ic_lock_lock).setOngoing(true).build())
+        ready.countDown()
+    }
+    @Synchronized fun startTunnel(payload: String): String {
+        val args = JSONObject(payload)
+        if (tunnel == null) {
+            val builder = Builder().setSession("VNE").setMtu(1280)
+                .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
+                .addRoute("0.0.0.0", 0).addRoute("::", 0)
+                .addDnsServer("1.1.1.1").addDnsServer("1.0.0.1")
+            // All apps are captured unless the owner explicitly excluded them.
+            // VNE itself uses protect(fd), never addDisallowedApplication(VNE).
+            val excluded = args.optJSONArray("excludedApps")
+            if (excluded != null) for (i in 0 until excluded.length()) {
+                val pkg = excluded.getString(i)
+                if (pkg != packageName) builder.addDisallowedApplication(pkg)
+            }
+            if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
+            tunnel = builder.establish() ?: return "{\"ok\":false,\"error\":\"Нет разрешения на VPN\"}"
+        }
+        args.put("tunFd", tunnel!!.fd)
+        // Keep the OS descriptor even after a failed handshake or protocol change.
+        return Vnecore.handle("start", args.toString())
+    }
+    @Synchronized fun disconnect(): String {
+        val response = Vnecore.handle("stop", "{}")
+        tunnel?.close(); tunnel = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        return response
+    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always-on restarts first create a blocking interface, then the owner
+        // can reconnect from the UI; there is never a fake connected status.
+        if (intent?.action == "android.net.VpnService" && tunnel == null) {
+            tunnel = Builder().setSession("VNE • защита").setMtu(1280)
+                .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
+                .addRoute("0.0.0.0", 0).addRoute("::", 0).addDnsServer("1.1.1.1").establish()
+        }
+        return START_STICKY
+    }
+    override fun onRevoke() { disconnect(); super.onRevoke() }
+    override fun onDestroy() {
+        Vnecore.handle("stop", "{}")
+        tunnel?.close(); tunnel = null
+        instance = null; ready = CountDownLatch(1)
+        super.onDestroy()
+    }
+}

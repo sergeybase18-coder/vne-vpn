@@ -43,21 +43,30 @@ class CountrySelector {
 
     // Авто: местоположение неизвестно — последний выбор пользователя.
     if (deviceCountryCode == null) {
-      if (lastCountry != null && countries.contains(lastCountry)) return lastCountry;
-      return _bestOf(countries.where((c) => c.region == Region.europe), latencyByCountry) ??
+      if (lastCountry != null && countries.contains(lastCountry))
+        return lastCountry;
+      return _bestOf(
+            countries.where((c) => c.region == Region.europe),
+            latencyByCountry,
+          ) ??
           countries.first;
     }
 
     final inRussia = deviceCountryCode.toLowerCase() == 'ru';
     final target = inRussia ? Region.europe : Region.russia;
-    return _bestOf(countries.where((c) => c.region == target), latencyByCountry);
+    return _bestOf(
+      countries.where((c) => c.region == target),
+      latencyByCountry,
+    );
   }
 
   Country? _bestOf(Iterable<Country> list, Map<String, int> lat) {
     Country? best;
     var bestLat = 1 << 30;
     for (final c in list) {
-      final l = lat[c.code] ?? (1 << 29); // без замера — после замеренных, порядок каталога
+      final l =
+          lat[c.code] ??
+          (1 << 29); // без замера — после замеренных, порядок каталога
       if (best == null || l < bestLat) {
         best = c;
         bestLat = l;
@@ -79,7 +88,11 @@ List<Candidate> candidatesInCountry({
   String? rememberedForNetwork,
 }) {
   final servers = [...catalog.inCountry(country)]
-    ..sort((a, b) => (latencyByServer[a.id] ?? 1 << 29).compareTo(latencyByServer[b.id] ?? 1 << 29));
+    ..sort(
+      (a, b) => (latencyByServer[a.id] ?? 1 << 29).compareTo(
+        latencyByServer[b.id] ?? 1 << 29,
+      ),
+    );
   final out = <Candidate>[];
   for (final s in servers) {
     for (final p in protocolOrder) {

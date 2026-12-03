@@ -65,3 +65,14 @@
 ### D-019 · Предложено · Клиент Flutter: логика на Dart, VPN-ядро — через платформенный канал
 - Android: VpnService + единый Go-артефакт (Xray-core + amneziawg-go, D-013) через gomobile. Windows: служба + Wintun + тот же Go-артефакт (DLL). Dart-интерфейс `VpnEngine` одинаков для обеих платформ; кольцо и фон — те же GLSL-шейдеры, что в утверждённом прототипе (FragmentProgram).
 - **Цель продукта**: личный VPN; коммерция, подписки, публикация — не реализуются (PROJECT_STATE.md).
+
+### D-020 · Реализуется по заданию владельца (2026-12-03) · Нативные службы и Xray TUN
+- Существующий Dart/Flutter UI сохраняется. Xray обновлён до фиксированного
+  v26.9.30: у него есть закрываемый TUN и платформенная маршрутизация Windows.
+- TUN не пересоздаётся при смене протокола: заменяется только `proxy` outbound.
+  Default outbound — blackhole; пропавший handler не выпускает трафик через freedom.
+- Android — gomobile AAR, VpnService.protect, Keystore. Windows — отдельная
+  служба LocalSystem, ограниченный named pipe, WFP и DPAPI. Это уточняет D-019:
+  отдельный процесс службы позволяет закрывать UI без остановки туннеля.
+- Реально интегрированы VLESS TCP/REALITY, XHTTP и Hysteria 2. AWG/Naive пока
+  не предлагаются как рабочие протоколы. Серверы не куплены и не развёрнуты.

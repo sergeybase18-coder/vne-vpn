@@ -3,11 +3,47 @@ on:
   workflow_dispatch:
   push:
     branches: [chatgpt/client-build]
-    paths: ['client/**', '.github/workflows/client-build.yml']
+    paths: ['client/**', 'native/**', 'packaging/**', '.github/workflows/client-build.yml']
 permissions:
   contents: read
+concurrency:
+  group: vne-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache-dependency-path: native/core/go.sum
+      - name: Native tests and race detector
+        working-directory: native/core
+        run: go test -race -count=1 -timeout=120s ./vnecore
+      - name: Cross-compile the Windows service
+        working-directory: native/core
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: go build -trimpath -ldflags='-s -w -checklinkname=0' -o /tmp/vne-service.exe ./cmd/vne-service
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.38.9'
+      - name: Resolve Flutter dependencies
+        working-directory: client
+        run: flutter pub get
+      - name: Analyze Flutter code
+        working-directory: client
+        run: flutter analyze --no-fatal-infos
+      - name: Flutter regression tests
+        working-directory: client
+        run: flutter test
   build:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -17,12 +53,13 @@ jobs:
           - os: windows-latest
             platform: windows
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: client
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache-dependency-path: native/core/go.sum
       - uses: actions/setup-java@v4
         if: matrix.platform == 'android'
         with:
@@ -32,26 +69,76 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.38.9'
-      - run: flutter create --platforms=${{ matrix.platform }} --project-name vne_client .
+      - name: Generate platform host
+        working-directory: client
+        run: flutter create --platforms=${{ matrix.platform }} --project-name vne_client .
       - name: Remove generated template smoke test
         shell: bash
-        run: rm -f test/widget_test.dart
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - if: matrix.platform == 'android'
-        run: flutter build apk --debug
-      - if: matrix.platform == 'windows'
+        run: rm -f client/test/widget_test.dart
+      - name: Build Android native core from pinned sources
+        if: matrix.platform == 'android'
+        working-directory: native/core
+        shell: bash
+        run: |
+          sdkmanager 'ndk;28.2.13676358'
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
+          mkdir -p ../plugin/android/libs
+          gomobile bind -target=android/arm64,android/amd64 -androidapi=24 -trimpath -ldflags='-s -w -checklinkname=0' -o ../plugin/android/libs/vnecore.aar ./vnecore
+      - name: Resolve Flutter dependencies
+        working-directory: client
+        run: flutter pub get
+      - name: Build Android APKs
+        if: matrix.platform == 'android'
+        working-directory: client
+        run: flutter build apk --debug --split-per-abi --target-platform android-arm64,android-x64
+      - name: Require elevated Windows UI for restricted service IPC
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $path = 'client/windows/runner/runner.exe.manifest'
+          $text = Get-Content $path -Raw
+          if ($text.Contains('requestedExecutionLevel')) {
+            $text = $text.Replace('level="asInvoker"', 'level="requireAdministrator"')
+          } else {
+            $text = $text.Replace('</assembly>', '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="requireAdministrator" uiAccess="false" /></requestedPrivileges></security></trustInfo></assembly>')
+          }
+          Set-Content $path $text
+      - name: Build Windows application
+        if: matrix.platform == 'windows'
+        working-directory: client
         run: flutter build windows --release
+      - name: Build Windows service and bundle Wintun
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'client/build/windows/x64/runner/Release'
+          Push-Location native/core
+          go build -trimpath -ldflags='-s -w -checklinkname=0' -o "$release/vne-service.exe" ./cmd/vne-service
+          if ($LASTEXITCODE -ne 0) { throw 'Service build failed' }
+          Pop-Location
+          Invoke-WebRequest 'https://www.wintun.net/builds/wintun-0.14.1.zip' -OutFile wintun.zip
+          if ((Get-FileHash wintun.zip -Algorithm SHA256).Hash.ToLower() -ne '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51') { throw 'Wintun checksum mismatch' }
+          Expand-Archive wintun.zip -DestinationPath wintun
+          Copy-Item wintun/wintun/bin/amd64/wintun.dll $release
+          Copy-Item wintun/wintun/LICENSE.txt "$release/Wintun-LICENSE.txt"
+          Copy-Item native/THIRD_PARTY_NOTICES.md $release
+      - name: Create Windows installer
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' packaging/windows/vne.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'android'
         with:
-          name: VNE-Android-demo
-          path: client/build/app/outputs/flutter-apk/app-debug.apk
+          name: VNE-Android-APKs
+          path: client/build/app/outputs/flutter-apk/*-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'windows'
         with:
-          name: VNE-Windows-demo
-          path: client/build/windows/x64/runner/Release/
+          name: VNE-Windows-Setup
+          path: packaging/windows/out/*.exe
           if-no-files-found: error
