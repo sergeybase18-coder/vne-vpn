@@ -21,3 +21,4 @@ packaging/windows/out/
 *.dll
 native/core/.upstream/
 native/core/go.work*
+native/plugin/android/src/main/jniLibs/

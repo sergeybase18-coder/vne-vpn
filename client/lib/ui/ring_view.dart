@@ -49,6 +49,7 @@ class _RingViewState extends State<RingView>
     with SingleTickerProviderStateMixin {
   static const _tau = math.pi * 2, _t0 = 0.86, _roll = 0.40;
   ui.FragmentProgram? _prog;
+  ui.FragmentShader? _shader;
   late final Ticker _ticker;
   Duration _last = Duration.zero;
   double _phase = 0, _speed = _tau / 18, _amt = .32, _energy = 0;
@@ -58,7 +59,11 @@ class _RingViewState extends State<RingView>
   void initState() {
     super.initState();
     ui.FragmentProgram.fromAsset('shaders/ring.frag').then((p) {
-      if (mounted) setState(() => _prog = p);
+      if (mounted)
+        setState(() {
+          _prog = p;
+          _shader = p.fragmentShader();
+        });
     });
     _ticker = createTicker(_tick)..start();
   }
@@ -157,6 +162,7 @@ class _RingViewState extends State<RingView>
   @override
   void dispose() {
     _ticker.dispose();
+    _shader?.dispose();
     super.dispose();
   }
 
@@ -167,7 +173,7 @@ class _RingViewState extends State<RingView>
     return CustomPaint(
       size: Size.infinite,
       painter: _RingPainter(
-        prog.fragmentShader(),
+        _shader!,
         bg,
         orientation(_phase),
         _glow,

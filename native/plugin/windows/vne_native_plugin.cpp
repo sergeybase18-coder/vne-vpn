@@ -63,7 +63,7 @@ std::string Rpc(const std::string& method,const std::string& payload) {
 }
 void Plugin::RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar){registrar->AddPlugin(std::make_unique<Plugin>(registrar));}
 Plugin::Plugin(flutter::PluginRegistrarWindows* registrar):registrar_(registrar),state_(std::make_shared<State>()){
- state_->window=registrar->GetView()->GetNativeWindow();
+ state_->window=GetAncestor(registrar->GetView()->GetNativeWindow(),GA_ROOT);
  delegate_=registrar->RegisterTopLevelWindowProcDelegate([this](HWND,UINT message,WPARAM,LPARAM)->std::optional<LRESULT>{
   if(message!=kComplete)return std::nullopt;
   std::vector<std::function<void()>> ready;

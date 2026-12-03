@@ -14,4 +14,4 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 repositories { google(); mavenCentral(); flatDir { dirs 'libs' } }
-dependencies { implementation files('libs/vnecore.aar') }
+dependencies { implementation files('libs/vnecore.jar') }
