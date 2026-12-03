@@ -55,7 +55,7 @@ class ConnectionController extends ChangeNotifier {
     if (c is ManualCountry) _lastCountry = c.country;
     notifyListeners();
     // Смена страны пользователем при активном туннеле — переподключение в новой стране.
-    if (state == ConnState.on || state == ConnState.switching) {
+    if (state == ConnState.on || state == ConnState.switching || state == ConnState.connecting) {
       connect(switching: true);
     }
   }
@@ -131,7 +131,7 @@ class ConnectionController extends ChangeNotifier {
 
   void _onEngineStatus(EngineStatus s) {
     // Обрыв/деградация в работе — резерв внутри той же страны.
-    if (s == EngineStatus.failed && state == ConnState.on && country != null) {
+    if ((s == EngineStatus.failed || s == EngineStatus.stopped) && state == ConnState.on && country != null && !_stopping) {
       final failed = active?.toString();
       if (failed != null) backoff.add(failed);
       _set(ConnState.switching);
@@ -139,7 +139,10 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
+  bool _stopping = false;
+
   Future<void> disconnect() async {
+    _stopping = true;
     final attempt = ++_attempt;
     try {
       await _serializeEngine(() async {
@@ -147,9 +150,11 @@ class ConnectionController extends ChangeNotifier {
         active = null;
       });
     } catch (_) {
+      _stopping = false;
       if (attempt == _attempt) _fail('Не удалось остановить туннель');
       return;
     }
+    _stopping = false;
     if (attempt != _attempt) return;
     active = null;
     _set(ConnState.off);
