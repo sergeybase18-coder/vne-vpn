@@ -114,8 +114,20 @@ var interrupted atomic.Bool
 var cancelMu sync.Mutex
 var activeCancel context.CancelFunc
 
-func publish() { b, _ := json.Marshal(snap); published.Store(string(b)) }
-func init()    { publish() }
+func publish() {
+	if running != nil {
+		sm := running.GetFeature(stats.ManagerType()).(stats.Manager)
+		if c := sm.GetCounter("outbound>>>proxy>>>traffic>>>uplink"); c != nil {
+			snap.Up = c.Value()
+		}
+		if c := sm.GetCounter("outbound>>>proxy>>>traffic>>>downlink"); c != nil {
+			snap.Down = c.Value()
+		}
+	}
+	b, _ := json.Marshal(snap)
+	published.Store(string(b))
+}
+func init() { publish() }
 func interrupt() {
 	interrupted.Store(true)
 	cancelMu.Lock()
@@ -235,14 +247,23 @@ func replace(v *core.Instance, c Candidate) error {
 		return err
 	}
 	manager := v.GetFeature(outbound.ManagerType()).(outbound.Manager)
+	old := manager.GetHandler("proxy")
 	if err = manager.RemoveHandler(context.Background(), "proxy"); err != nil {
 		return err
+	}
+	if old != nil {
+		_ = old.Close()
 	}
 	return core.AddOutboundHandler(v, cfg.Outbound[0])
 }
 func guard(v *core.Instance) {
 	// Removing the proxy makes both explicit routes and the default fail closed.
-	_ = v.GetFeature(outbound.ManagerType()).(outbound.Manager).RemoveHandler(context.Background(), "proxy")
+	manager := v.GetFeature(outbound.ManagerType()).(outbound.Manager)
+	old := manager.GetHandler("proxy")
+	_ = manager.RemoveHandler(context.Background(), "proxy")
+	if old != nil {
+		_ = old.Close()
+	}
 }
 
 // check measures real TLS+HTTP data through the encrypted outbound, never a
@@ -409,7 +430,8 @@ func setActive(c Candidate, ms int64) {
 	snap.Error = ""
 }
 func monitor(gen uint64) {
-	ticker := time.NewTicker(15 * time.Second)
+	ticker := time.NewTicker(2 * time.Second)
+	lastHealth := time.Now()
 	defer ticker.Stop()
 	failures := 0
 	for range ticker.C {
@@ -418,6 +440,12 @@ func monitor(gen uint64) {
 			mu.Unlock()
 			return
 		}
+		publish()
+		if time.Since(lastHealth) < 15*time.Second {
+			mu.Unlock()
+			continue
+		}
+		lastHealth = time.Now()
 		ms, err := check(running)
 		if err == nil {
 			failures = 0

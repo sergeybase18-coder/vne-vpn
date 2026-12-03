@@ -71,7 +71,7 @@ func TestEncryptedVlessTransferAndFailClosedSwap(t *testing.T) {
 	_ = startRaw(t, map[string]any{"log": map[string]any{"loglevel": "none"}, "inbounds": []any{map[string]any{
 		"listen": "127.0.0.1", "port": port, "protocol": "vless", "settings": map[string]any{"decryption": "none", "clients": []any{map[string]any{"id": "ed6ea550-6fc9-4c48-bf42-df0087598701"}}},
 		"streamSettings": map[string]any{"network": "tcp", "security": "tls", "tlsSettings": map[string]any{"certificates": []any{map[string]any{"certificate": []string{cert}, "key": []string{private}}}}},
-	}}, "outbounds": []any{map[string]any{"protocol": "freedom"}}})
+	}}, "outbounds": []any{map[string]any{"protocol": "freedom", "settings": map[string]any{"finalRules": []any{map[string]any{"action": "allow", "ip": []string{"127.0.0.0/8"}}}}}}})
 	var hits atomic.Int32
 	body := strings.Repeat("VNE-test-payload", 12000)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); io.WriteString(w, body) }))

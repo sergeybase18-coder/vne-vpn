@@ -1157,39 +1157,33 @@ class _BrandPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(
       Path()
-        ..moveTo(7, 8)
-        ..lineTo(54, 57)
-        ..quadraticBezierTo(60, 63, 66, 57)
-        ..lineTo(113, 8),
+        ..moveTo(8, 8)
+        ..lineTo(52, 58)
+        ..lineTo(96, 8),
       paint,
     );
     canvas.drawPath(
       Path()
-        ..moveTo(143, 59)
-        ..lineTo(143, 8)
-        ..quadraticBezierTo(143, 3, 149, 7)
-        ..lineTo(224, 59)
-        ..lineTo(224, 8),
+        ..moveTo(122, 58)
+        ..lineTo(122, 9)
+        ..lineTo(176, 57)
+        ..lineTo(176, 8),
       paint,
     );
     canvas.drawPath(
       Path()
-        ..moveTo(334, 8)
-        ..lineTo(268, 8)
-        ..quadraticBezierTo(255, 8, 255, 21),
+        ..moveTo(330, 9)
+        ..lineTo(226, 9)
+        ..quadraticBezierTo(208, 9, 208, 22)
+        ..lineTo(208, 45)
+        ..quadraticBezierTo(208, 58, 226, 58)
+        ..lineTo(330, 58),
       paint,
     );
     canvas.drawPath(
       Path()
-        ..moveTo(255, 33)
-        ..lineTo(334, 33),
-      paint,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(255, 45)
-        ..quadraticBezierTo(255, 59, 268, 59)
-        ..lineTo(334, 59),
+        ..moveTo(222, 33.5)
+        ..lineTo(322, 33.5),
       paint,
     );
   }
