@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'core/connection_controller.dart';
 import 'core/models.dart';
@@ -16,6 +17,12 @@ import 'ui/ring_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString(
+      'packages/vne_native/assets/THIRD_PARTY_LICENSES.txt',
+    );
+    yield LicenseEntryWithLineBreaks(['VNE native dependencies'], text);
+  });
   ServerCatalog catalog = const ServerCatalog([]);
   var settings = VpnSettings();
   String? warning;
@@ -1071,6 +1078,14 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
         ),
       ),
       const SizedBox(height: 16),
+      TextButton(
+        onPressed: () => showLicensePage(
+          context: context,
+          applicationName: 'VNE VPN',
+          applicationVersion: '0.2.0',
+        ),
+        child: const Text('Лицензии компонентов'),
+      ),
       const Text(
         'Ключи профилей защищены Android Keystore / Windows DPAPI. История посещений и ключи в журнал не записываются.',
         style: TextStyle(fontSize: 12, color: Colors.white60),

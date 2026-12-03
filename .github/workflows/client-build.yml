@@ -71,6 +71,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: matrix.platform == 'android'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -134,6 +136,7 @@ jobs:
           Copy-Item wintun/wintun/bin/amd64/wintun.dll $release
           Copy-Item wintun/wintun/LICENSE.txt "$release/Wintun-LICENSE.txt"
           Copy-Item native/THIRD_PARTY_NOTICES.md $release
+          Copy-Item native/plugin/assets/THIRD_PARTY_LICENSES.txt $release
       - name: Create Windows installer
         if: matrix.platform == 'windows'
         shell: pwsh

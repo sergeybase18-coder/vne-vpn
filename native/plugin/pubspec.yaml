@@ -9,6 +9,8 @@ dependencies:
   flutter:
     sdk: flutter
 flutter:
+  assets:
+    - assets/THIRD_PARTY_LICENSES.txt
   plugin:
     platforms:
       android:

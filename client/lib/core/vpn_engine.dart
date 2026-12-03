@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'models.dart';
 
-enum EngineStatus { stopped, starting, running, switching, failed }
+enum EngineStatus { stopped, starting, running, switching, failed, unavailable }
 
 abstract class VpnEngine {
   /// Настоящая проверка кандидата (handshake + загрузка ≥100 КБ, ARCHITECTURE.md §5.3).
@@ -49,7 +49,8 @@ class MethodChannelVpnEngine implements VpnEngine {
                 orElse: () => EngineStatus.failed,
               );
             } catch (_) {
-              return EngineStatus.failed;
+              snapshot.value = {'status': 'unavailable', 'killSwitch': false};
+              return EngineStatus.unavailable;
             }
           })
           .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
