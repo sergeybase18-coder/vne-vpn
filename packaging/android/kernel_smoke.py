@@ -26,8 +26,16 @@ def run(adb, out):
                 return available
             time.sleep(1)
         raise SystemExit('Android VPN integration: missing ' + label)
+    def find_text(label):
+        # Flutter's scroll view exposes only visible semantic nodes.
+        for _ in range(5):
+            matches = [n for n in nodes() if text(n) == label]
+            if matches:
+                return matches
+            adb('shell', 'input', 'swipe', '540', '1800', '540', '700', '300')
+        return wait_for(lambda n: text(n) == label, label)
     def click_text(label):
-        matches = wait_for(lambda n: text(n) == label, label)
+        matches = find_text(label)
         click(matches[-1])
         time.sleep(0.5)
 
@@ -42,7 +50,7 @@ def run(adb, out):
     click_text('Подключиться')
     permission = wait_for(lambda n: n.get('resource-id') == 'android:id/button1' and n.get('package') == 'com.android.vpndialogs', 'Android VPN permission')[-1]
     click(permission)
-    wait_for(lambda n: text(n) == 'Отключить VPN и снять блокировку', 'failed endpoint state')
+    find_text('Отключить VPN и снять блокировку')
     click_text('Диагностика')
     wait_for(lambda n: 'Включён' in text(n) and 'блокируется' in text(n), 'real tunnel kill switch')
     vpn = adb('shell', 'dumpsys', 'vpn_management')

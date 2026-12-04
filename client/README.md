@@ -18,7 +18,9 @@
 Сборки: `.github/workflows/client-build.yml`. Xray и инструменты зафиксированы.
 Исходники платформенного плагина — `../native/plugin`; Go-ядро и Windows-служба —
 `../native/core`. Flutter host создаётся существующей командой flutter create в CI.
-Go-тесты: `cd native/core && go test -race ./vnecore`.
+Go-тесты: `cd native/core`, затем `python prepare_upstream.py --go go`
+и `go test -race ./vnecore`. Подготовка применяет проверенное исправление гонки
+в закреплённой версии Xray; зависимости не обновляются.
 
 APK оптимизирован в release-режиме и имеет личную debug-подпись (ключ сохраняется между CI-сборками); Windows Setup пока без подписи издателя. Это личная
 сборка, не магазинный релиз. Фактические внешние IP/DNS и поведение после сна

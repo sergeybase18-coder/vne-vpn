@@ -49,8 +49,10 @@ function Test-VneKernel {
   }
   try {
     $attempt = Invoke-VneRpc 'start' $fixture
+    Write-Host ('Closed endpoint result: ' + ($attempt | ConvertTo-Json -Compress))
     if ($attempt.ok) { throw 'Closed test endpoint unexpectedly connected' }
     $guard = Invoke-VneRpc 'status'
+    Write-Host ('Guard status: ' + ($guard | ConvertTo-Json -Compress))
     if (-not $guard.killSwitch -or $guard.status -ne 'failed') { throw 'Failed VPN did not retain the kill switch' }
     if (Test-PublicTransfer) { throw 'Traffic escaped the WFP kill switch' }
   } finally {

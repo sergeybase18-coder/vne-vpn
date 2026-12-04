@@ -187,6 +187,18 @@ jobs:
         run: |
           & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' packaging/windows/vne.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Verify native Windows TUN and WFP startup
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'client/build/windows/x64/runner/Release'
+          Push-Location native/core
+          go test -c -ldflags='-checklinkname=0' -o "$release/vne-kernel-test.exe" ./vnecore
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel test build failed' }
+          Pop-Location
+          $env:VNE_WINDOWS_KERNEL_TEST = '1'
+          & "$release/vne-kernel-test.exe" -test.v -test.run '^TestWindowsKernelStartup$'
+          if ($LASTEXITCODE -ne 0) { throw 'Native Windows kernel startup failed' }
       - name: Smoke-test Windows installer, UI, Wintun and kill switch
         if: matrix.platform == 'windows'
         shell: pwsh
