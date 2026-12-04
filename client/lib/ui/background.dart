@@ -5,12 +5,16 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+final _backgroundProgram = ui.FragmentProgram.fromAsset(
+  'shaders/background.frag',
+);
+
 Future<ui.Image> renderBackground({
   required ui.Size sizePx,
   required double horizonYPx,
   required double dpr,
 }) async {
-  final prog = await ui.FragmentProgram.fromAsset('shaders/background.frag');
+  final prog = await _backgroundProgram;
   final sh = prog.fragmentShader()
     ..setFloat(0, sizePx.width)
     ..setFloat(1, sizePx.height)
@@ -21,8 +25,11 @@ Future<ui.Image> renderBackground({
     ); // uU — как в прототипе
   final rec = ui.PictureRecorder();
   ui.Canvas(rec).drawRect(ui.Offset.zero & sizePx, ui.Paint()..shader = sh);
-  return rec.endRecording().toImage(
-    sizePx.width.round(),
-    sizePx.height.round(),
-  );
+  final picture = rec.endRecording();
+  try {
+    return await picture.toImage(sizePx.width.round(), sizePx.height.round());
+  } finally {
+    picture.dispose();
+    sh.dispose();
+  }
 }

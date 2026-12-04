@@ -62,6 +62,7 @@ def run(adb, out):
     adb('shell', 'input', 'text', shlex.quote(FIXTURE))
     click_text('Добавить')
     wait_for(lambda n: '127.0.0.1' in text(n), 'saved test node')
+    print('Profile imported', flush=True)
     click_text('Главная')
     click_text('Подключиться')
     permission = wait_for(lambda n: n.get('resource-id') == 'android:id/button1' and n.get('package') == 'com.android.vpndialogs', 'Android VPN permission')[-1]
@@ -73,15 +74,19 @@ def run(adb, out):
     (out / 'vpn-guard.txt').write_text(vpn)
     if PACKAGE not in vpn:
         raise SystemExit('Android did not register the real VNE VPN interface')
+    print('Native TUN guard confirmed', flush=True)
     click_text('Главная')
     click_text('Отключить VPN и снять блокировку')
     wait_for(lambda n: text(n) == 'VPN ОТКЛЮЧЕН', 'explicit VPN disconnect')
+    print('Explicit disconnect completed', flush=True)
 
     # A new process must restore the profile via Android Keystore/AES-GCM.
     adb('shell', 'am', 'force-stop', PACKAGE)
     adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    wait_for(lambda n: text(n) == 'VPN ОТКЛЮЧЕН', 'restored main screen')
     click_text('Серверы')
     wait_for(lambda n: '127.0.0.1' in text(n), 'Keystore profile restoration')
+    print('Keystore profile restored in a new process', flush=True)
     adb('shell', 'pm', 'clear', PACKAGE)
     adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     wait_for(lambda n: 'Добавьте сервер' in text(n), 'clean final screen')

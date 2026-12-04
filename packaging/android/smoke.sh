@@ -54,10 +54,14 @@ try:
     kernel_smoke.run(adb, out)
     pid = adb('shell', 'pidof', package).strip().split()[0]
     app_logs = adb('logcat', '-d', '--pid=' + pid)
+    history = adb('logcat', '-d')
+    if 'ANR in ' + package in history or 'Process: ' + package in history:
+        raise SystemExit('VNE crashed or became unresponsive during a previous process')
     for marker in ['FATAL EXCEPTION', 'Fatal signal', 'UnsatisfiedLinkError', 'Unhandled Exception']:
         if marker in app_logs:
             raise SystemExit('VNE runtime failure: ' + marker)
 finally:
     (out / 'logcat.txt').write_text(adb('logcat', '-d'))
+    (out / 'anr.txt').write_text(adb('shell', 'dumpsys', 'dropbox', '--print', 'data_app_anr'))
     capture()
 PY
