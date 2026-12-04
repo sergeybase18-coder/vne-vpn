@@ -7,6 +7,9 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--go',default='go')
 args=parser.parse_args()
 root=Path(__file__).resolve().parent
+# Include the full pinned module graph for both target platforms even when
+# this checkout's cache has so far compiled only the host or Windows target.
+subprocess.check_call([args.go,'mod','download','all'],cwd=root)
 raw=subprocess.check_output([args.go,'list','-m','-json','all'],cwd=root).decode()
 modules=[];decoder=json.JSONDecoder()
 while raw.strip():
