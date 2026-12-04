@@ -96,6 +96,8 @@ jobs:
           root=Path('client/android')
           for path in [root/'app/build.gradle.kts', root/'app/src/main/kotlin/com/example/vne_client/MainActivity.kt']:
               path.write_text(path.read_text().replace('com.example.vne_client','com.vne.vpn.client'))
+          build=root/'app/build.gradle.kts'
+          build.write_text(build.read_text()+'\nandroid { packaging { jniLibs.useLegacyPackaging = true } }\n')
           manifest=root/'app/src/main/AndroidManifest.xml'
           manifest.write_text(manifest.read_text().replace('android:label="vne_client"','android:label="VNE VPN"'))
           PYCODE

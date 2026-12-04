@@ -646,7 +646,10 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
                         ? 'Отключить VPN'
                         : 'Подключить VPN',
                     onPressed: active || busy ? _ctrl.disconnect : _connect,
-                    icon: const Icon(Icons.power_settings_new),
+                    icon: const Icon(
+                      Icons.power_settings_new,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -660,6 +663,9 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
             letterSpacing: 3,
             fontSize: 12,
             color: Color(0xffdcd7ef),
+            shadows: [
+              Shadow(color: Colors.black, blurRadius: 8, offset: Offset(0, 1)),
+            ],
           ),
         ),
         const SizedBox(height: 20),
@@ -678,6 +684,7 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
               padding: const EdgeInsets.all(17),
             ),
             onPressed: active || busy ? _ctrl.disconnect : _connect,

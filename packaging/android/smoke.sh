@@ -3,21 +3,57 @@ set -euo pipefail
 mkdir -p packaging/android/out
 adb logcat -c
 adb install -r client/build/app/outputs/flutter-apk/app-x86_64-release.apk
-adb shell am start -W -n com.vne.vpn.client/.MainActivity
-sleep 5
-adb shell pidof com.vne.vpn.client
-adb shell uiautomator dump /sdcard/vne-window.xml
-adb pull /sdcard/vne-window.xml packaging/android/out/window.xml
-adb logcat -d > packaging/android/out/logcat.txt
 python3 - <<'PY'
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
-logs=Path('packaging/android/out/logcat.txt').read_text(errors='replace')
-for marker in ['FATAL EXCEPTION', 'Fatal signal', 'UnsatisfiedLinkError', 'Unhandled Exception']:
-    if marker in logs:
-        raise SystemExit('Android runtime failure: '+marker)
-ui=Path('packaging/android/out/window.xml').read_text(errors='replace')
-if 'VPN' not in ui:
-    raise SystemExit('VNE main screen was not displayed')
+
+package = 'com.vne.vpn.client'
+out = Path('packaging/android/out')
+
+def adb(*args):
+    return subprocess.check_output(['adb', *args], text=True, errors='replace')
+
+def capture():
+    adb('shell', 'screencap', '-p', '/sdcard/vne-home.png')
+    subprocess.check_call(['adb', 'pull', '/sdcard/vne-home.png', str(out / 'VNE-Android.png')])
+
+adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
+shown = False
+try:
+    for attempt in range(5):
+        time.sleep(3)
+        pid = adb('shell', 'pidof', package).strip()
+        if not pid:
+            raise SystemExit('VNE process exited')
+        adb('shell', 'uiautomator', 'dump', '/sdcard/vne-window.xml')
+        subprocess.check_call(['adb', 'pull', '/sdcard/vne-window.xml', str(out / 'window.xml')])
+        tree = ET.parse(out / 'window.xml')
+        nodes = list(tree.iter('node'))
+        if any(n.get('package') == package and 'VPN' in (n.get('text', '') + n.get('content-desc', '')) for n in nodes):
+            shown = True
+            break
+        # First-boot emulators can overlay an ANR from their own launcher.
+        # Dismiss only this known external dialog; VNE errors remain failures.
+        title = next((n.get('text', '') for n in nodes if n.get('resource-id') == 'android:id/alertTitle'), '')
+        if title == "Pixel Launcher isn't responding":
+            close = next((n for n in nodes if n.get('resource-id') == 'android:id/aerr_close'), None)
+            if close is not None:
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', close.get('bounds', '')))
+                adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
+                adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
+        elif "isn't responding" in title:
+            raise SystemExit('Unexpected ANR dialog: ' + title)
+    if not shown:
+        raise SystemExit('VNE main screen was not displayed')
+    pid = adb('shell', 'pidof', package).strip().split()[0]
+    app_logs = adb('logcat', '-d', '--pid=' + pid)
+    for marker in ['FATAL EXCEPTION', 'Fatal signal', 'UnsatisfiedLinkError', 'Unhandled Exception']:
+        if marker in app_logs:
+            raise SystemExit('VNE runtime failure: ' + marker)
+finally:
+    (out / 'logcat.txt').write_text(adb('logcat', '-d'))
+    capture()
 PY
-adb shell screencap -p /sdcard/vne-home.png
-adb pull /sdcard/vne-home.png packaging/android/out/VNE-Android.png
