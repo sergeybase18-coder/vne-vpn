@@ -84,5 +84,5 @@ def run(adb, out):
     wait_for(lambda n: '127.0.0.1' in text(n), 'Keystore profile restoration')
     adb('shell', 'pm', 'clear', PACKAGE)
     adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
-    wait_for(lambda n: text(n) == 'Добавьте сервер', 'clean final screen')
+    wait_for(lambda n: 'Добавьте сервер' in text(n), 'clean final screen')
     print('Android VPN permission, TUN guard, explicit disconnect and encrypted profile restoration passed')

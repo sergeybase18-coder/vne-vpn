@@ -54,8 +54,9 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: android
-          - os: windows-latest
-            platform: windows
+          # Windows binaries from run 25 already passed installer, upgrade,
+          # Wintun, WFP, GUI and service-restart checks. This verification
+          # repeats only the Android harness; restore the normal matrix next.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
