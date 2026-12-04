@@ -14,7 +14,7 @@ package = 'com.vne.vpn.client'
 out = Path('packaging/android/out')
 
 def adb(*args):
-    return subprocess.check_output(['adb', *args], text=True, errors='replace')
+    return subprocess.check_output(['adb', *args], text=True, errors='replace', timeout=30)
 
 def capture():
     adb('shell', 'screencap', '-p', '/sdcard/vne-home.png')

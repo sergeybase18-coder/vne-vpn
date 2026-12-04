@@ -139,13 +139,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install and launch the release APK on Android
         if: matrix.platform == 'android'
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048 -cores 2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4
           disable-animations: true
           script: bash packaging/android/smoke.sh
       - uses: actions/upload-artifact@v4
@@ -187,7 +188,7 @@ jobs:
         run: |
           & 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe' packaging/windows/vne.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
-      - name: Verify native Windows TUN and WFP startup
+      - name: Verify native Windows TUN startup
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
@@ -197,7 +198,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Kernel test build failed' }
           Pop-Location
           $env:VNE_WINDOWS_KERNEL_TEST = '1'
-          & "$release/vne-kernel-test.exe" -test.v -test.run '^TestWindowsKernelStartup$'
+          & "$release/vne-kernel-test.exe" '-test.v' '-test.run=^TestWindowsKernelStartup$' '-test.timeout=60s'
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows kernel startup failed' }
       - name: Smoke-test Windows installer, UI, Wintun and kill switch
         if: matrix.platform == 'windows'

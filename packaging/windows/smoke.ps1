@@ -3,6 +3,10 @@ $ErrorActionPreference = 'Stop'
 $setup = Join-Path $PWD 'packaging/windows/out/VNE-Setup-Windows-x64.exe'
 $installed = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log' -Wait -PassThru
 if ($installed.ExitCode -ne 0) { throw 'Installer did not complete' }
+# Installing over a running service must stop it before replacing locked files
+# and start a fresh service token with the configured service SID.
+$upgraded = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=upgrade.log' -Wait -PassThru
+if ($upgraded.ExitCode -ne 0) { Get-Content upgrade.log; throw 'Installer upgrade did not complete' }
 $service = Get-Service VNEVpn
 if ($service.Status -ne 'Running') { Get-Content install.log; throw 'VNE service is not running' }
 $pipe = [System.IO.Pipes.NamedPipeClientStream]::new('.', 'VNE-VPN-v1', [System.IO.Pipes.PipeDirection]::InOut)

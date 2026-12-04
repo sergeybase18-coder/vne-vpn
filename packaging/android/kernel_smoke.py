@@ -11,9 +11,25 @@ FIXTURE = 'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@127.0.0.1:1?security=tls
 
 def run(adb, out):
     def nodes():
-        adb('shell', 'uiautomator', 'dump', '/sdcard/vne-kernel.xml')
+        adb('shell', 'rm', '-f', '/sdcard/vne-kernel.xml')
+        dumped = adb('shell', 'uiautomator', 'dump', '/sdcard/vne-kernel.xml')
+        if 'dumped to' not in dumped:
+            return []  # Never interact with an old hierarchy after a null root.
         subprocess.check_call(['adb', 'pull', '/sdcard/vne-kernel.xml', str(out / 'kernel-window.xml')])
-        return list(ET.parse(out / 'kernel-window.xml').iter('node'))
+        current = list(ET.parse(out / 'kernel-window.xml').iter('node'))
+        title = next((n.get('text', '') for n in current if n.get('resource-id') == 'android:id/alertTitle'), '')
+        if title in ("System UI isn't responding", "Pixel Launcher isn't responding"):
+            # First-boot emulator components may stall independently of VNE.
+            # Keep their ANR in logcat; only dismiss these exact external titles.
+            wait = next((n for n in current if n.get('resource-id') == 'android:id/aerr_wait'), None)
+            if wait is not None:
+                print('Waiting for external emulator component:', title, flush=True)
+                click(wait)
+                time.sleep(2)
+                return []
+        elif "isn't responding" in title:
+            raise SystemExit('Unexpected ANR during VPN test: ' + title)
+        return current
     def text(node):
         return node.get('text', '') or node.get('content-desc', '')
     def click(node):
