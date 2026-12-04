@@ -70,14 +70,35 @@ void EnsureServiceStarted() {
  }
  CloseServiceHandle(service);
 }
+bool IsInstalledServicePipe(HANDLE pipe) {
+ ULONG server_pid=0;
+ if(!GetNamedPipeServerProcessId(pipe,&server_pid))return false;
+ SC_HANDLE manager=OpenSCManagerW(nullptr,nullptr,SC_MANAGER_CONNECT);
+ if(!manager)return false;
+ SC_HANDLE service=OpenServiceW(manager,L"VNEVpn",SERVICE_QUERY_STATUS);
+ CloseServiceHandle(manager);
+ if(!service)return false;
+ SERVICE_STATUS_PROCESS status{};DWORD needed=0;
+ const bool queried=QueryServiceStatusEx(service,SC_STATUS_PROCESS_INFO,reinterpret_cast<LPBYTE>(&status),sizeof(status),&needed)!=FALSE;
+ CloseServiceHandle(service);
+ return queried && status.dwProcessId!=0 && status.dwProcessId==server_pid &&
+   (status.dwCurrentState==SERVICE_RUNNING || status.dwCurrentState==SERVICE_START_PENDING);
+}
 std::string Rpc(const std::string& method,const std::string& payload) {
  constexpr wchar_t pipe[]=L"\\\\.\\pipe\\VNE-VPN-v1";
- if(!WaitNamedPipeW(pipe,250)) {
-  EnsureServiceStarted();
-  if(!WaitNamedPipeW(pipe,5000))throw std::runtime_error("service unavailable");
+ EnsureServiceStarted();
+ const ULONGLONG deadline=GetTickCount64()+5000;
+ while(!WaitNamedPipeW(pipe,250)) {
+  const DWORD error=GetLastError();
+  if((error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PIPE_BUSY && error!=ERROR_SEM_TIMEOUT) || GetTickCount64()>=deadline)
+    throw std::runtime_error("service unavailable");
+  Sleep(50);
  }
  HANDLE h=CreateFileW(pipe,GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
  if(h==INVALID_HANDLE_VALUE)throw std::runtime_error("service unavailable");
+ // A pipe name can be pre-created by another local user. Authenticate its
+ // server process against SCM before sending any profile credentials.
+ if(!IsInstalledServicePipe(h)){CloseHandle(h);throw std::runtime_error("service identity mismatch");}
  std::string request="{\"method\":"+Quote(method)+",\"payload\":"+Quote(payload)+"}\n";
  DWORD sent=0;
  if(!WriteFile(h,request.data(),static_cast<DWORD>(request.size()),&sent,nullptr)||sent!=request.size()){CloseHandle(h);throw std::runtime_error("write failed");}
