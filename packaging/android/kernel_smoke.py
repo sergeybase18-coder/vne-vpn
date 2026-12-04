@@ -59,9 +59,15 @@ def run(adb, out):
     click_text('Добавить профиль')
     field = wait_for(lambda n: n.get('class') == 'android.widget.EditText', 'profile input')[-1]
     click(field)
-    adb('shell', 'input', 'text', shlex.quote(FIXTURE))
+    # Input events can still be queued when the shell command returns. Feed
+    # short chunks and verify the whole value before submitting the dialog.
+    for offset in range(0, len(FIXTURE), 12):
+        adb('shell', 'input', 'text', shlex.quote(FIXTURE[offset:offset+12]))
+        time.sleep(0.15)
+    wait_for(lambda n: n.get('class') == 'android.widget.EditText' and text(n) == FIXTURE, 'complete profile input')
     click_text('Добавить')
-    wait_for(lambda n: '127.0.0.1' in text(n), 'saved test node')
+    wait_for(lambda n: text(n) == 'Главная', 'closed import dialog')
+    wait_for(lambda n: '127.0.0.1' in text(n) and n.get('class') != 'android.widget.EditText', 'saved test node')
     print('Profile imported', flush=True)
     click_text('Главная')
     click_text('Подключиться')

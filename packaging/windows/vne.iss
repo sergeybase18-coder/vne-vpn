@@ -21,6 +21,7 @@ Name: "{autodesktop}\VNE VPN"; Filename: "{app}\vne_client.exe"
 [Run]
 Filename: "{sys}\sc.exe"; Parameters: "create VNEVpn binPath= ""\""{app}\vne-service.exe\"""" start= demand DisplayName= ""VNE VPN"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "sidtype VNEVpn unrestricted"; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "failure VNEVpn reset= 86400 actions= restart/1000/restart/5000/restart/10000"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start VNEVpn"; Flags: runhidden waituntilterminated
 Filename: "{app}\vne_client.exe"; Description: "Открыть VNE VPN"; Flags: postinstall nowait skipifsilent
 [UninstallRun]
@@ -72,13 +73,27 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
 begin
   Result := '';
-  if not StopVneService() then
+  if not StopVneService() then begin
     Result := 'Не удалось остановить службу VNE. Закройте VNE и повторите установку.';
+    Exit;
+  end;
+  // Use the new bundled helper even if an old installed service was damaged.
+  ExtractTemporaryFile('vne-service.exe');
+  if not Exec(ExpandConstant('{tmp}\vne-service.exe'), '-clear-guard', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := 'Не удалось запустить очистку защиты VNE.'
+  else if Code <> 0 then
+    Result := 'Не удалось снять прежнюю блокировку VNE. Установка остановлена.';
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  Code: Integer;
 begin
   Result := StopVneService();
+  if Result and FileExists(ExpandConstant('{app}\vne-service.exe')) then
+    Result := Exec(ExpandConstant('{app}\vne-service.exe'), '-clear-guard', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;

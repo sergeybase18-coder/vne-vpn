@@ -59,6 +59,7 @@ func listen(done <-chan struct{}) error {
 }
 func (service) Execute(args []string, requests <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
 	changes <- svc.Status{State: svc.StartPending}
+	vnecore.Handle("recover", "{}")
 	done := make(chan struct{})
 	finished := make(chan error, 1)
 	go func() { finished <- listen(done) }()
@@ -69,9 +70,22 @@ func (service) Execute(args []string, requests <-chan svc.ChangeRequest, changes
 			switch r.Cmd {
 			case svc.Interrogate:
 				changes <- r.CurrentStatus
-			case svc.Stop, svc.Shutdown:
+			case svc.Stop:
 				changes <- svc.Status{State: svc.StopPending}
-				vnecore.Handle("stop", "{}")
+				var reply struct {
+					OK bool `json:"ok"`
+				}
+				json.Unmarshal([]byte(vnecore.Handle("stop", "{}")), &reply)
+				if !reply.OK {
+					changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+					continue
+				}
+				close(done)
+				return false, 0
+			case svc.Shutdown:
+				// Preserve an active persistent policy across OS shutdown. It
+				// must not silently open networking before the owner reconnects.
+				changes <- svc.Status{State: svc.StopPending}
 				close(done)
 				return false, 0
 			}
@@ -81,6 +95,18 @@ func (service) Execute(args []string, requests <-chan svc.ChangeRequest, changes
 	}
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-clear-guard" {
+		response := vnecore.Handle("stop", "{}")
+		var reply struct {
+			OK bool `json:"ok"`
+		}
+		json.Unmarshal([]byte(response), &reply)
+		os.Stdout.WriteString(response + "\n")
+		if !reply.OK {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-console" {
 		done := make(chan struct{})
 		_ = listen(done)

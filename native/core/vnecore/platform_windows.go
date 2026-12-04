@@ -21,4 +21,5 @@ func enableKillSwitch() error {
 	}
 	return firewall.EnableFirewall(uint64(luid), false, nil)
 }
-func disableKillSwitch() { firewall.DisableFirewall() }
+func disableKillSwitch() error       { return firewall.DisableFirewall() }
+func savedKillSwitch() (bool, error) { return firewall.FirewallActive() }

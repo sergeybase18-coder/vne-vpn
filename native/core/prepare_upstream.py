@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+from prepare_firewall import prepare as prepare_firewall
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--go', default='go')
@@ -32,5 +33,6 @@ if not destination.exists():
 patched = destination / 'transport/internet/hysteria/conn.go'
 patched.chmod(0o644)
 patched.write_text(text.replace(before, after))
-(root / 'go.work').write_text('go 1.27.1\n\nuse (\n .\n ./.upstream/xray\n)\n')
-print('Prepared pinned Xray with synchronized Hysteria session shutdown')
+prepare_firewall(args.go, root)
+(root / 'go.work').write_text('go 1.27.1\n\nuse (\n .\n ./.upstream/xray\n ./.upstream/wireguard-windows\n)\n')
+print('Prepared pinned Xray shutdown fix and persistent VNE WFP policy')

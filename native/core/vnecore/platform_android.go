@@ -12,6 +12,7 @@ func prepareTunFD(fd int) error {
 	}
 	return os.Setenv("XRAY_TUN_FD", strconv.Itoa(fd))
 }
-func tunSettings() map[string]any { return map[string]any{"name": "VNE", "mtu": 1280} }
-func enableKillSwitch() error     { return nil } // VpnService retains the descriptor.
-func disableKillSwitch()          {}
+func tunSettings() map[string]any    { return map[string]any{"name": "VNE", "mtu": 1280} }
+func enableKillSwitch() error        { return nil } // VpnService retains the descriptor.
+func disableKillSwitch() error       { return nil }
+func savedKillSwitch() (bool, error) { return false, nil }

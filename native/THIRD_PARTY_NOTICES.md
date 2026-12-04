@@ -17,4 +17,8 @@ VNE uses upstream components with one reviewed MPL-2.0 Xray fix. Versions are lo
 Android uses VpnService directly. Windows uses a separate LocalSystem service;
 its named pipe allows only SYSTEM and elevated local administrators. Included
 WireGuard code is a firewall helper, not an implemented AmneziaWG protocol.
+The MIT helper is patched reproducibly by `core/prepare_firewall.py` with
+`core/patches/firewall_vne_windows.go.inc`: VNE-owned persistent WFP objects,
+transactional policy replacement/removal, and recovery after service death.
+Original rule priorities and service SID/path exemptions are retained.
 NaiveProxy and AmneziaWG profiles are rejected explicitly by this build.

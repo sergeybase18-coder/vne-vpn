@@ -35,11 +35,8 @@ function Test-PublicTransfer {
     return $false
   } catch { return $false } finally { if ($null -ne $tls) { $tls.Dispose() }; $client.Dispose() }
 }
-function Test-VneKernel {
-  # The endpoint is deliberately closed. These are public test fixture values,
-  # never user credentials. Exercise real Wintun/WFP, not a simulated engine.
-  if (-not (Test-PublicTransfer)) { throw 'Public TLS data baseline unavailable for kill-switch test' }
-  $fixture = @{
+function Get-VneTestProfile {
+  return @{
     id='ci-dead-node';country='de';protocol='realityVision';fallbacks=@();directDomains=@();directIPs=@()
     outbound=@{
       protocol='vless'
@@ -47,6 +44,12 @@ function Test-VneKernel {
       streamSettings=@{network='tcp';security='tls';tlsSettings=@{serverName='localhost';allowInsecure=$false}}
     }
   }
+}
+function Test-VneKernel {
+  # The endpoint is deliberately closed. These are public test fixture values,
+  # never user credentials. Exercise real Wintun/WFP, not a simulated engine.
+  if (-not (Test-PublicTransfer)) { throw 'Public TLS data baseline unavailable for kill-switch test' }
+  $fixture = Get-VneTestProfile
   try {
     $attempt = Invoke-VneRpc 'start' $fixture
     Write-Host ('Closed endpoint result: ' + ($attempt | ConvertTo-Json -Compress))
@@ -55,10 +58,28 @@ function Test-VneKernel {
     Write-Host ('Guard status: ' + ($guard | ConvertTo-Json -Compress))
     if (-not $guard.killSwitch -or $guard.status -ne 'failed') { throw 'Failed VPN did not retain the kill switch' }
     if (Test-PublicTransfer) { throw 'Traffic escaped the WFP kill switch' }
+    $oldPid = (Get-CimInstance Win32_Service -Filter "Name='VNEVpn'").ProcessId
+    Stop-Process -Id $oldPid -Force
+    if (Test-PublicTransfer) { throw 'Traffic escaped after the service process died' }
+    if ((Get-Service VNEVpn).Status -eq 'Stopped') { Start-Service VNEVpn }
+    (Get-Service VNEVpn).WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
+    $recovered = Invoke-VneRpc 'status'
+    if (-not $recovered.killSwitch -or $recovered.status -ne 'failed') { throw 'Restarted service lost the persistent guard state' }
+    if (Test-PublicTransfer) { throw 'Restarting the service opened the persistent guard' }
+    # Replacing a stale TUN LUID must atomically replace the old policy.
+    $retry = Invoke-VneRpc 'start' $fixture
+    if ($retry.ok -or -not (Invoke-VneRpc 'status').killSwitch) { throw 'Persistent guard could not be rearmed' }
+    if (Test-PublicTransfer) { throw 'Rearming the persistent guard leaked traffic' }
   } finally {
-    $stopped = Invoke-VneRpc 'stop'
+    try { $stopped = Invoke-VneRpc 'stop' }
+    catch {
+      # Leave the disposable runner online even if service IPC itself failed.
+      $cleanup = Start-Process "$env:ProgramFiles/VNE/vne-service.exe" -ArgumentList '-clear-guard' -Wait -PassThru
+      if ($cleanup.ExitCode -ne 0) { throw 'Emergency WFP cleanup failed' }
+      throw
+    }
     if (-not $stopped.ok -or $stopped.killSwitch) { throw 'Explicit VPN stop did not remove the guard' }
   }
   if (-not (Test-PublicTransfer)) { throw 'Explicit VPN stop did not restore ordinary networking' }
-  Write-Host 'Real Wintun startup, WFP blocking and explicit network restoration passed'
+  Write-Host 'Wintun, persistent WFP blocking, service crash recovery, rearming and explicit network restoration passed'
 }

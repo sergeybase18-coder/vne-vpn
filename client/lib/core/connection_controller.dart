@@ -150,10 +150,16 @@ class ConnectionController extends ChangeNotifier {
         _set(ConnState.on);
       } else if (s == EngineStatus.switching) {
         _set(ConnState.switching);
-      } else if (s == EngineStatus.unavailable && state != ConnState.off) {
+      } else if (s == EngineStatus.unavailable) {
         _fail('Нет связи со службой VPN. Защита соединения не подтверждена.');
-      } else if (s == EngineStatus.failed && state != ConnState.off) {
-        _fail('Соединение прервано. Kill Switch блокирует трафик.');
+      } else if (s == EngineStatus.failed &&
+          (state != ConnState.off ||
+              native.snapshot.value['killSwitch'] == true)) {
+        _fail(
+          native.snapshot.value['killSwitch'] == true
+              ? 'Соединение прервано. Kill Switch блокирует трафик.'
+              : 'Ошибка службы VPN. Защита соединения не подтверждена.',
+        );
       } else if (s == EngineStatus.stopped && state == ConnState.on) {
         active = null;
         _set(ConnState.off);

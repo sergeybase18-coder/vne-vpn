@@ -399,6 +399,18 @@ func Handle(method, payload string) string {
 		}
 	}
 	switch method {
+	case "recover":
+		if running == nil {
+			active, err := savedKillSwitch()
+			if err != nil {
+				snap.Status = "unavailable"
+				snap.Error = "Не удалось проверить сохранённую защиту"
+				return fail(snap.Error)
+			}
+			if active {
+				snap = snapshot{OK: true, Status: "failed", KillSwitch: true, Error: "Служба перезапущена. Трафик заблокирован до подключения или явного отключения VPN."}
+			}
+		}
 	case "probe":
 		v, err := newInstance(r, false)
 		if err != nil {
@@ -459,7 +471,11 @@ func Handle(method, payload string) string {
 			_ = running.Close()
 			running = nil
 		}
-		disableKillSwitch()
+		if err := disableKillSwitch(); err != nil {
+			snap.Status = "failed"
+			snap.Error = "Не удалось снять блокировку трафика"
+			return fail(snap.Error)
+		}
 		snap = snapshot{OK: true, Status: "stopped"}
 	case "status":
 	default:

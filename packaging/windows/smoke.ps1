@@ -47,3 +47,12 @@ $resumed.Refresh()
 if ($resumed.HasExited) { throw 'VNE exited while starting its installed service' }
 Stop-Process -Id $resumed.Id -Force
 Stop-Service VNEVpn
+# Uninstall must also release an active persistent policy, before removing
+# the service binary that can recover it.
+Start-Service VNEVpn
+$blocked = Invoke-VneRpc 'start' (Get-VneTestProfile)
+if ($blocked.ok -or (Test-PublicTransfer)) { throw 'Uninstall fixture was not guarded' }
+$removed = Start-Process "$env:ProgramFiles/VNE/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+if ($removed.ExitCode -ne 0) { throw 'VNE uninstall failed' }
+if (Get-Service VNEVpn -ErrorAction SilentlyContinue) { throw 'Uninstaller left the VNE service behind' }
+if (-not (Test-PublicTransfer)) { throw 'Uninstaller left a persistent traffic block' }
