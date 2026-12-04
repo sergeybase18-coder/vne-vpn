@@ -20,6 +20,7 @@ Name: "{group}\VNE VPN"; Filename: "{app}\vne_client.exe"
 Name: "{autodesktop}\VNE VPN"; Filename: "{app}\vne_client.exe"
 [Run]
 Filename: "{sys}\sc.exe"; Parameters: "create VNEVpn binPath= ""\""{app}\vne-service.exe\"""" start= demand DisplayName= ""VNE VPN"""; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "sidtype VNEVpn unrestricted"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start VNEVpn"; Flags: runhidden waituntilterminated
 Filename: "{app}\vne_client.exe"; Description: "Открыть VNE VPN"; Flags: postinstall nowait skipifsilent
 [UninstallRun]

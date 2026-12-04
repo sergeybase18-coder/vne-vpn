@@ -16,8 +16,6 @@ func TestWindowsKernelStartup(t *testing.T) {
 		t.Fatal("blocking TUN startup:", err)
 	}
 	defer v.Close()
-	if err := enableKillSwitch(); err != nil {
-		t.Fatal("WFP guard startup:", err)
-	}
-	defer disableKillSwitch()
+	// WFP's identity-bound exemption requires an SCM service token. The
+	// installed-service smoke test exercises it; a standalone test does not.
 }

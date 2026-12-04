@@ -566,20 +566,6 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
           ),
-        if (_ctrl.errorText != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              _ctrl.errorText!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xffffb0b6)),
-            ),
-          ),
-        if (_ctrl.state == ConnState.error)
-          TextButton(
-            onPressed: _ctrl.disconnect,
-            child: const Text('Отключить VPN и снять блокировку'),
-          ),
       ],
     );
     return wide
@@ -697,6 +683,20 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
             ),
           ),
         ),
+        if (_ctrl.errorText != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Text(
+              _ctrl.errorText!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xffffb0b6)),
+            ),
+          ),
+        if (_ctrl.state == ConnState.error)
+          TextButton(
+            onPressed: _ctrl.disconnect,
+            child: const Text('Отключить VPN и снять блокировку'),
+          ),
       ],
     );
   }
