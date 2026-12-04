@@ -29,16 +29,20 @@ void main() {
       settings: VpnSettings(),
     );
     final controller = ConnectionController(engine: engine, catalog: catalog);
-    addTearDown(() {
+    try {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(controller.state, ConnState.error);
+      expect(controller.errorText, contains('Kill Switch'));
+      await controller.disconnect();
+      expect(controller.state, ConnState.off);
+      expect(guarded, isFalse);
+    } finally {
       controller.dispose();
+      // Widget-test timer invariants run before addTearDown callbacks. Flush
+      // asynchronous stream cancellation before returning from the test body.
+      await tester.pump();
       messenger.setMockMethodCallHandler(MethodChannelVpnEngine.channel, null);
-    });
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
-    expect(controller.state, ConnState.error);
-    expect(controller.errorText, contains('Kill Switch'));
-    await controller.disconnect();
-    expect(controller.state, ConnState.off);
-    expect(guarded, isFalse);
+    }
   });
 }
