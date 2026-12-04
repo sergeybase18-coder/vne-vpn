@@ -1,5 +1,6 @@
 #include "vne_native_plugin.h"
 #include <windows.h>
+#include <winsvc.h>
 #include <wincrypt.h>
 #include <shlobj.h>
 #include <filesystem>
@@ -52,9 +53,29 @@ Value Storage(const std::string& method,const std::string& payload) {
  if(!CryptUnprotectData(&input,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&output))throw std::runtime_error("decryption failed");
  std::string text(reinterpret_cast<char*>(output.pbData),output.cbData);LocalFree(output.pbData);return Value(text);
 }
+void EnsureServiceStarted() {
+ SC_HANDLE manager=OpenSCManagerW(nullptr,nullptr,SC_MANAGER_CONNECT);
+ if(!manager)throw std::runtime_error("service manager unavailable");
+ SC_HANDLE service=OpenServiceW(manager,L"VNEVpn",SERVICE_START|SERVICE_QUERY_STATUS);
+ CloseServiceHandle(manager);
+ if(!service)throw std::runtime_error("service is not installed");
+ SERVICE_STATUS_PROCESS status{};DWORD needed=0;
+ if(!QueryServiceStatusEx(service,SC_STATUS_PROCESS_INFO,reinterpret_cast<LPBYTE>(&status),sizeof(status),&needed)) {
+  CloseServiceHandle(service);throw std::runtime_error("service status unavailable");
+ }
+ if(status.dwCurrentState==SERVICE_STOPPED && !StartServiceW(service,0,nullptr)) {
+  const DWORD error=GetLastError();CloseServiceHandle(service);
+  if(error!=ERROR_SERVICE_ALREADY_RUNNING)throw std::runtime_error("service could not start");
+  return;
+ }
+ CloseServiceHandle(service);
+}
 std::string Rpc(const std::string& method,const std::string& payload) {
  constexpr wchar_t pipe[]=L"\\\\.\\pipe\\VNE-VPN-v1";
- if(!WaitNamedPipeW(pipe,3000))throw std::runtime_error("service unavailable");
+ if(!WaitNamedPipeW(pipe,250)) {
+  EnsureServiceStarted();
+  if(!WaitNamedPipeW(pipe,5000))throw std::runtime_error("service unavailable");
+ }
  HANDLE h=CreateFileW(pipe,GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
  if(h==INVALID_HANDLE_VALUE)throw std::runtime_error("service unavailable");
  std::string request="{\"method\":"+Quote(method)+",\"payload\":"+Quote(payload)+"}\n";

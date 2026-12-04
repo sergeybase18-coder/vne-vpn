@@ -225,6 +225,14 @@ jobs:
           Stop-Process -Id $app.Id -Force
           if ((Get-Service VNEVpn).Status -ne 'Running') { throw 'Closing VNE UI stopped the VPN service' }
           Stop-Service VNEVpn
+          # A demand-start service is stopped after a reboot. Opening VNE must
+          # start the already installed service without manual sc.exe commands.
+          $resumed = Start-Process "$env:ProgramFiles/VNE/vne_client.exe" -PassThru
+          (Get-Service VNEVpn).WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
+          $resumed.Refresh()
+          if ($resumed.HasExited) { throw 'VNE exited while starting its installed service' }
+          Stop-Process -Id $resumed.Id -Force
+          Stop-Service VNEVpn
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'android'
         with:
