@@ -68,7 +68,8 @@ function Test-VneKernel {
     if (Test-PublicTransfer) { throw 'Restarting the service opened the persistent guard' }
     # Replacing a stale TUN LUID must atomically replace the old policy.
     $retry = Invoke-VneRpc 'start' $fixture
-    if ($retry.ok -or -not (Invoke-VneRpc 'status').killSwitch) { throw 'Persistent guard could not be rearmed' }
+    $rearmed = Invoke-VneRpc 'status'
+    if ($retry.ok -or -not $rearmed.killSwitch -or $rearmed.since -le 0) { throw 'Persistent guard could not be rearmed on a new TUN' }
     if (Test-PublicTransfer) { throw 'Rearming the persistent guard leaked traffic' }
   } finally {
     try { $stopped = Invoke-VneRpc 'stop' }
