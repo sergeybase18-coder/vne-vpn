@@ -137,6 +137,22 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare private REALITY fixture and independent Android probe
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          mkdir -p packaging/android/out
+          python3 packaging/android/build_probe.py
+          cd native/core
+          go build -trimpath -ldflags='-s -w -checklinkname=0' -o "$RUNNER_TEMP/vne-ci-server" ./cmd/vne-ci-server
+          cd ../..
+          nohup "$RUNNER_TEMP/vne-ci-server" -out "$GITHUB_WORKSPACE/packaging/android/out/live-profile.uri" > packaging/android/out/fixture.log 2>&1 &
+          echo $! > packaging/android/out/fixture.pid
+          for attempt in {1..20}; do
+            if test -s packaging/android/out/live-profile.uri; then break; fi
+            sleep 0.25
+          done
+          if ! test -s packaging/android/out/live-profile.uri; then cat packaging/android/out/fixture.log; exit 1; fi
       - name: Install and launch the release APK on Android
         if: matrix.platform == 'android'
         timeout-minutes: 12
@@ -149,6 +165,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4
           disable-animations: true
           script: bash packaging/android/smoke.sh
+      - name: Stop private test fixture
+        if: matrix.platform == 'android' && always()
+        shell: bash
+        run: |
+          if test -f packaging/android/out/fixture.pid; then
+            read -r fixture_pid < packaging/android/out/fixture.pid
+            kill "$fixture_pid" || true
+          fi
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'android' && always()
         with:

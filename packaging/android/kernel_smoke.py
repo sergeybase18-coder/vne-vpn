@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = 'com.vne.vpn.client'
 # Deliberately unreachable public test fixture, not user credentials.
-FIXTURE = 'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@127.0.0.1:1?security=tls&type=tcp&sni=localhost'
+FIXTURE = 'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@127.0.0.1:1?security=tls&type=xhttp&path=/vne&sni=localhost'
 
 def run(adb, out):
     def nodes():
@@ -55,20 +55,34 @@ def run(adb, out):
         click(matches[-1])
         time.sleep(0.5)
 
+    def add_profile(uri, host):
+        click_text('Добавить профиль')
+        field = wait_for(lambda n: n.get('class') == 'android.widget.EditText', 'profile input')[-1]
+        click(field)
+        # Verify the full value before submitting asynchronous key events.
+        for offset in range(0, len(uri), 12):
+            adb('shell', 'input', 'text', shlex.quote(uri[offset:offset+12]))
+            time.sleep(0.15)
+        wait_for(lambda n: n.get('class') == 'android.widget.EditText' and text(n) == uri, 'complete profile input')
+        click_text('Добавить')
+        wait_for(lambda n: text(n) == 'Главная', 'closed import dialog')
+        wait_for(lambda n: host in text(n) and n.get('class') != 'android.widget.EditText', 'saved test node')
+        print('Profile imported:', host, flush=True)
+
+    def probe(label, expected, dns=True):
+        url = 'https://speed.cloudflare.com/__down?bytes=131072' if dns else 'https://1.1.1.1/cdn-cgi/trace'
+        result = subprocess.check_output(['adb', 'shell', 'am', 'instrument', '-w', '-e', 'url', url,
+            '-e', 'min_bytes', '131072' if dns else '1', 'com.vne.vpn.probe/.TunnelProbe'], text=True, timeout=45)
+        (out / ('network-' + label + '.txt')).write_text(result)
+        if ('INSTRUMENTATION_RESULT: reachable=' + str(expected).lower()) not in result:
+            raise SystemExit('Separate-UID Android network check failed: ' + label)
+        print('Separate-UID TLS network check passed:', label, flush=True)
+
+    subprocess.check_call(['adb', 'install', '-r', str(out / 'VNE-Tunnel-Probe.apk')])
+    probe('baseline-dns', True)
+    probe('baseline-ip', True, dns=False)
     click_text('Серверы')
-    click_text('Добавить профиль')
-    field = wait_for(lambda n: n.get('class') == 'android.widget.EditText', 'profile input')[-1]
-    click(field)
-    # Input events can still be queued when the shell command returns. Feed
-    # short chunks and verify the whole value before submitting the dialog.
-    for offset in range(0, len(FIXTURE), 12):
-        adb('shell', 'input', 'text', shlex.quote(FIXTURE[offset:offset+12]))
-        time.sleep(0.15)
-    wait_for(lambda n: n.get('class') == 'android.widget.EditText' and text(n) == FIXTURE, 'complete profile input')
-    click_text('Добавить')
-    wait_for(lambda n: text(n) == 'Главная', 'closed import dialog')
-    wait_for(lambda n: '127.0.0.1' in text(n) and n.get('class') != 'android.widget.EditText', 'saved test node')
-    print('Profile imported', flush=True)
+    add_profile(FIXTURE, '127.0.0.1')
     click_text('Главная')
     click_text('Подключиться')
     permission = wait_for(lambda n: n.get('resource-id') == 'android:id/button1' and n.get('package') == 'com.android.vpndialogs', 'Android VPN permission')[-1]
@@ -81,10 +95,12 @@ def run(adb, out):
     if PACKAGE not in vpn:
         raise SystemExit('Android did not register the real VNE VPN interface')
     print('Native TUN guard confirmed', flush=True)
+    probe('blocked', False, dns=False)
     click_text('Главная')
     click_text('Отключить VPN и снять блокировку')
     wait_for(lambda n: text(n) == 'VPN ОТКЛЮЧЕН', 'explicit VPN disconnect')
     print('Explicit disconnect completed', flush=True)
+    probe('restored', True)
 
     # A new process must restore the profile via Android Keystore/AES-GCM.
     adb('shell', 'am', 'force-stop', PACKAGE)
@@ -93,7 +109,17 @@ def run(adb, out):
     click_text('Серверы')
     wait_for(lambda n: '127.0.0.1' in text(n), 'Keystore profile restoration')
     print('Keystore profile restored in a new process', flush=True)
+    # The dead XHTTP candidate remains first in protocol preference. The real
+    # loopback REALITY fixture proves fallback and actual OS TUN data routing.
+    add_profile((out / 'live-profile.uri').read_text().strip(), '10.0.2.2')
+    click_text('Главная')
+    click_text('Подключиться')
+    wait_for(lambda n: text(n) == 'VPN ПОДКЛЮЧЕН', 'live REALITY tunnel after XHTTP fallback')
+    probe('live-reality-tun-dns-128k', True)
+    click_text('Отключиться')
+    wait_for(lambda n: text(n) == 'VPN ОТКЛЮЧЕН', 'live tunnel disconnect')
+    probe('live-stop', True)
     adb('shell', 'pm', 'clear', PACKAGE)
     adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     wait_for(lambda n: 'Добавьте сервер' in text(n), 'clean final screen')
-    print('Android VPN permission, TUN guard, explicit disconnect and encrypted profile restoration passed')
+    print('Android OS TUN, REALITY fallback, DNS and 128 KiB from a separate UID, kill switch and Keystore restoration passed')
