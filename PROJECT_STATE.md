@@ -19,6 +19,8 @@
 - AmneziaWG и NaiveProxy пока не реализованы: импорт честно отклоняется.
 
 ## Проверки и ограничения
+- CI run 21: сборки и проверки запуска обеих платформ, включая запуск остановленной Windows-службы, прошли.
+- Следующая приёмка дополнена реальным Wintun/WFP с проверкой TLS-данных и Android VpnService/TUN, отключением и восстановлением профиля из Keystore; используются только закрытый локальный тестовый endpoint и публичные fixture-значения.
 - Пройдены Flutter analyze и regression tests в GitHub Actions (run 11).
 - Пройдены Go race-тесты реальной передачи по VLESS/TLS, XHTTP и Hysteria 2,
   отсутствия fallback в direct, DNS и небезопасных профилей.

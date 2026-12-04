@@ -1,0 +1,64 @@
+"""Exercise Android VPN permission, the real TUN guard and encrypted storage."""
+import re
+import shlex
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = 'com.vne.vpn.client'
+# Deliberately unreachable public test fixture, not user credentials.
+FIXTURE = 'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@127.0.0.1:1?security=tls&type=tcp&sni=localhost'
+
+def run(adb, out):
+    def nodes():
+        adb('shell', 'uiautomator', 'dump', '/sdcard/vne-kernel.xml')
+        subprocess.check_call(['adb', 'pull', '/sdcard/vne-kernel.xml', str(out / 'kernel-window.xml')])
+        return list(ET.parse(out / 'kernel-window.xml').iter('node'))
+    def text(node):
+        return node.get('text', '') or node.get('content-desc', '')
+    def click(node):
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '')))
+        adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
+    def wait_for(predicate, label):
+        for _ in range(10):
+            available = [n for n in nodes() if predicate(n)]
+            if available:
+                return available
+            time.sleep(1)
+        raise SystemExit('Android VPN integration: missing ' + label)
+    def click_text(label):
+        matches = wait_for(lambda n: text(n) == label, label)
+        click(matches[-1])
+        time.sleep(0.5)
+
+    click_text('Серверы')
+    click_text('Добавить профиль')
+    field = wait_for(lambda n: n.get('class') == 'android.widget.EditText', 'profile input')[-1]
+    click(field)
+    adb('shell', 'input', 'text', shlex.quote(FIXTURE))
+    click_text('Добавить')
+    wait_for(lambda n: '127.0.0.1' in text(n), 'saved test node')
+    click_text('Главная')
+    click_text('Подключиться')
+    permission = wait_for(lambda n: n.get('resource-id') == 'android:id/button1' and n.get('package') == 'com.android.vpndialogs', 'Android VPN permission')[-1]
+    click(permission)
+    wait_for(lambda n: text(n) == 'Отключить VPN и снять блокировку', 'failed endpoint state')
+    click_text('Диагностика')
+    wait_for(lambda n: 'Включён' in text(n) and 'блокируется' in text(n), 'real tunnel kill switch')
+    vpn = adb('shell', 'dumpsys', 'vpn_management')
+    (out / 'vpn-guard.txt').write_text(vpn)
+    if PACKAGE not in vpn:
+        raise SystemExit('Android did not register the real VNE VPN interface')
+    click_text('Главная')
+    click_text('Отключить VPN и снять блокировку')
+    wait_for(lambda n: text(n) == 'VPN ОТКЛЮЧЕН', 'explicit VPN disconnect')
+
+    # A new process must restore the profile via Android Keystore/AES-GCM.
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    click_text('Серверы')
+    wait_for(lambda n: '127.0.0.1' in text(n), 'Keystore profile restoration')
+    adb('shell', 'pm', 'clear', PACKAGE)
+    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    wait_for(lambda n: text(n) == 'Добавьте сервер', 'clean final screen')
+    print('Android VPN permission, TUN guard, explicit disconnect and encrypted profile restoration passed')

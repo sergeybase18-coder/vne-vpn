@@ -48,6 +48,10 @@ try:
             raise SystemExit('Unexpected ANR dialog: ' + title)
     if not shown:
         raise SystemExit('VNE main screen was not displayed')
+    import sys
+    sys.path.insert(0, 'packaging/android')
+    import kernel_smoke
+    kernel_smoke.run(adb, out)
     pid = adb('shell', 'pidof', package).strip().split()[0]
     app_logs = adb('logcat', '-d', '--pid=' + pid)
     for marker in ['FATAL EXCEPTION', 'Fatal signal', 'UnsatisfiedLinkError', 'Unhandled Exception']:
