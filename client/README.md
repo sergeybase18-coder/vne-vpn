@@ -21,6 +21,7 @@
 терять доступ. Правила разделения меняются при отключённом VPN.
 
 Сборки: `.github/workflows/client-build.yml`. Xray и инструменты зафиксированы.
+Проверенные установочные файлы, SHA-256 и результаты CI: [BUILD_REPORT.md](../BUILD_REPORT.md).
 Исходники платформенного плагина — `../native/plugin`; Go-ядро и Windows-служба —
 `../native/core`. Flutter host создаётся существующей командой flutter create в CI.
 Go-тесты: `cd native/core`, затем `python prepare_upstream.py --go go`

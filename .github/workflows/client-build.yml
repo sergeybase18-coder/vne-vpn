@@ -54,8 +54,8 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: android
-          # Windows run 33 passed with app-local CRT and persistent WFP.
-          # Repeat only the independent Android acceptance harness here.
+          - os: windows-latest
+            platform: windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
