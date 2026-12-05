@@ -36,6 +36,14 @@ for ($i=0; $i -lt 30; $i++) {
   if ($app.MainWindowHandle -ne [IntPtr]::Zero -and [VneWindowTest]::IsWindowVisible($app.MainWindowHandle)) { $visible=$true; break }
 }
 if (-not $visible) { Get-Content vne-startup.log -ErrorAction SilentlyContinue; throw 'VNE Flutter window never displayed its first frame' }
+foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+  if (-not (Test-Path "$env:ProgramFiles/VNE/$dll")) { throw "Missing application-local runtime: $dll" }
+}
+foreach ($module in $app.Modules) {
+  if ($module.ModuleName -in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+    if (-not $module.FileName.StartsWith("$env:ProgramFiles\VNE\", [StringComparison]::OrdinalIgnoreCase)) { throw 'VNE loaded the developer-machine MSVC runtime' }
+  }
+}
 Stop-Process -Id $app.Id -Force
 if ((Get-Service VNEVpn).Status -ne 'Running') { throw 'Closing VNE UI stopped the VPN service' }
 Stop-Service VNEVpn

@@ -98,6 +98,19 @@ jobs:
               path.write_text(path.read_text().replace('com.example.vne_client','com.vne.vpn.client'))
           build=root/'app/build.gradle.kts'
           build.write_text(build.read_text()+'\nandroid { packaging { jniLibs.useLegacyPackaging = true } }\n')
+          build.write_text(build.read_text()+'''
+          android {
+              signingConfigs {
+                  create("vnePersonal") {
+                      storeFile = file(System.getenv("VNE_KEYSTORE_PATH") ?: error("Missing VNE signing key"))
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+              buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("vnePersonal") } }
+          }
+          ''')
           manifest=root/'app/src/main/AndroidManifest.xml'
           manifest.write_text(manifest.read_text().replace('android:label="vne_client"','android:label="VNE VPN"'))
           PYCODE
@@ -105,7 +118,16 @@ jobs:
         if: matrix.platform == 'android'
         with:
           path: ~/.android/debug.keystore
-          key: vne-personal-apk-signing-v1
+          key: vne-personal-apk-signing-v2
+      - name: Prepare explicit personal Android signing key
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          if ! test -f "$HOME/.android/debug.keystore"; then
+            keytool -genkeypair -noprompt -storetype JKS -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+          echo "VNE_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - name: Build Android native core from pinned sources
         if: matrix.platform == 'android'
         working-directory: native/core
@@ -206,6 +228,14 @@ jobs:
           Copy-Item wintun/wintun/LICENSE.txt "$release/Wintun-LICENSE.txt"
           Copy-Item native/THIRD_PARTY_NOTICES.md $release
           Copy-Item native/plugin/assets/THIRD_PARTY_LICENSES.txt $release
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $redistributables = Get-ChildItem "$installation/VC/Redist/MSVC" -Directory | Sort-Object Name -Descending
+          $crt = $redistributables | ForEach-Object { Get-ChildItem "$($_.FullName)/x64/Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue } | Select-Object -First 1
+          if (-not $crt) { throw 'MSVC application-local redistributables not found' }
+          foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            Copy-Item (Join-Path $crt.FullName $dll) $release -ErrorAction Stop
+          }
       - name: Create Windows installer
         if: matrix.platform == 'windows'
         shell: pwsh

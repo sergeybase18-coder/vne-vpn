@@ -25,5 +25,15 @@ with tempfile.TemporaryDirectory(prefix='vne-network-probe-') as scratch:
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(dex / 'classes.dex', 'classes.dex')
     subprocess.check_call([str(tools / 'zipalign'), '-f', '4', str(unsigned), str(aligned)])
-    subprocess.check_call([str(tools / 'apksigner'), 'sign', '--ks', str(Path.home() / '.android/debug.keystore'), '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', str(output), str(aligned)])
+    subprocess.check_call([str(tools / 'apksigner'), 'sign', '--ks', os.environ['VNE_KEYSTORE_PATH'], '--ks-key-alias', 'androiddebugkey', '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', str(output), str(aligned)])
+digests = []
+signatures = []
+for apk in [output, *(root.parents[1] / 'client/build/app/outputs/flutter-apk').glob('*-release.apk')]:
+    report = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
+    digest = re.search(r'Signer #1 certificate SHA-256 digest: (\w+)', report).group(1)
+    digests.append(digest)
+    signatures.append(apk.name + ': ' + digest)
+if len(digests) != 3 or len(set(digests)) != 1:
+    raise SystemExit('Client APKs and probe do not share the explicit personal signing key')
+(root / 'out/signing.txt').write_text('\n'.join(signatures) + '\n')
 print('Built CI-only Android network probe')
