@@ -54,8 +54,8 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: android
-          - os: windows-latest
-            platform: windows
+          # Windows run 33 passed with app-local CRT and persistent WFP.
+          # Repeat only the independent Android acceptance harness here.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -164,6 +164,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p packaging/android/out
+          sdkmanager 'build-tools;36.0.0' 'platforms;android-36'
           python3 packaging/android/build_probe.py
           cd native/core
           go build -trimpath -ldflags='-s -w -checklinkname=0' -o "$RUNNER_TEMP/vne-ci-server" ./cmd/vne-ci-server

@@ -8,10 +8,8 @@ import zipfile
 
 root = Path(__file__).resolve().parent
 sdk = Path(os.environ['ANDROID_HOME'])
-version = lambda path: tuple(map(int, re.findall(r'\d+', path.name)))
-tools = max((sdk / 'build-tools').iterdir(), key=version)
-platform = max((p for p in (sdk / 'platforms').iterdir() if (p / 'android.jar').exists()), key=version)
-android = str(platform / 'android.jar')
+tools = sdk / 'build-tools/36.0.0'
+android = str(sdk / 'platforms/android-36/android.jar')
 output = root / 'out/VNE-Tunnel-Probe.apk'
 output.parent.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='vne-network-probe-') as scratch:
@@ -30,7 +28,11 @@ digests = []
 signatures = []
 for apk in [output, *(root.parents[1] / 'client/build/app/outputs/flutter-apk').glob('*-release.apk')]:
     report = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
-    digest = re.search(r'Signer #1 certificate SHA-256 digest: (\w+)', report).group(1)
+    (root / 'out' / (apk.stem + '-certificate.txt')).write_text(report)
+    matches = set(re.findall(r'certificate\s+SHA-256\s+digest:\s*([0-9a-f]{64})', report, re.IGNORECASE))
+    if len(matches) != 1:
+        raise SystemExit('Unexpected APK certificate report for ' + apk.name + ': ' + report)
+    digest = matches.pop().lower()
     digests.append(digest)
     signatures.append(apk.name + ': ' + digest)
 if len(digests) != 3 or len(set(digests)) != 1:
