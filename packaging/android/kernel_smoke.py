@@ -69,18 +69,26 @@ def run(adb, out):
         wait_for(lambda n: host in text(n) and n.get('class') != 'android.widget.EditText', 'saved test node')
         print('Profile imported:', host, flush=True)
 
-    def probe(label, expected, dns=True):
+    def probe(label, expected, dns=True, attempts=1):
         url = 'https://speed.cloudflare.com/__down?bytes=131072' if dns else 'https://1.1.1.1/cdn-cgi/trace'
-        result = subprocess.check_output(['adb', 'shell', 'am', 'instrument', '-w', '-e', 'url', url,
-            '-e', 'min_bytes', '131072' if dns else '1', 'com.vne.vpn.probe/.TunnelProbe'], text=True, timeout=45)
-        (out / ('network-' + label + '.txt')).write_text(result)
-        if ('INSTRUMENTATION_RESULT: reachable=' + str(expected).lower()) not in result:
-            raise SystemExit('Separate-UID Android network check failed: ' + label)
-        print('Separate-UID TLS network check passed:', label, flush=True)
+        for attempt in range(attempts):
+            result = subprocess.check_output(['adb', 'shell', 'am', 'instrument', '-w', '-e', 'url', url,
+                '-e', 'min_bytes', '131072' if dns else '1', 'com.vne.vpn.probe/.TunnelProbe'], text=True, timeout=45)
+            (out / ('network-' + label + '-' + str(attempt + 1) + '.txt')).write_text(result)
+            if ('INSTRUMENTATION_RESULT: reachable=' + str(expected).lower()) in result:
+                print('Separate-UID TLS network check passed:', label, flush=True)
+                return
+            if attempt + 1 < attempts:
+                time.sleep(2)
+        (out / 'connectivity.txt').write_text(adb('shell', 'dumpsys', 'connectivity'))
+        (out / 'dnsresolver.txt').write_text(adb('shell', 'dumpsys', 'dnsresolver'))
+        raise SystemExit('Separate-UID Android network check failed: ' + label)
 
     subprocess.check_call(['adb', 'install', '-r', str(out / 'VNE-Tunnel-Probe.apk')])
-    probe('baseline-dns', True)
-    probe('baseline-ip', True, dns=False)
+    # A cold API 35 boot switches cellular -> Wi-Fi after boot_completed.
+    # Wait for the ordinary baseline only; guarded/live checks never retry.
+    probe('baseline-ip', True, dns=False, attempts=6)
+    probe('baseline-dns', True, attempts=6)
     click_text('Серверы')
     add_profile(FIXTURE, '127.0.0.1')
     click_text('Главная')

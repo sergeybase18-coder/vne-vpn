@@ -36,6 +36,7 @@ public final class TunnelProbe extends Instrumentation {
             }
         } catch (Exception error) {
             result.putString("error", error.getClass().getSimpleName());
+            result.putString("errorDetail", error.toString());
         } finally {
             if (connection != null) connection.disconnect();
         }

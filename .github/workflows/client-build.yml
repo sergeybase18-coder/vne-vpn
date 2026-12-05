@@ -185,7 +185,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4 -dns-server 1.1.1.1,8.8.8.8
           disable-animations: true
           script: bash packaging/android/smoke.sh
       - name: Stop private test fixture
