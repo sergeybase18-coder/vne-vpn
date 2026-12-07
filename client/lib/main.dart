@@ -7,12 +7,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'core/admin.dart';
 import 'core/connection_controller.dart';
 import 'core/models.dart';
 import 'core/profiles.dart';
 import 'core/selection.dart';
 import 'core/vpn_engine.dart';
 import 'ui/background.dart';
+import 'ui/invite_dialog.dart';
 import 'ui/ring_view.dart';
 
 Future<void> main() async {
@@ -1015,6 +1017,112 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> _setupAdmin() async {
+    final text = TextEditingController();
+    String? error;
+    final link = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Управление серверами'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Вставьте ключ управления vneadmin://… Он выдаётся один раз при настройке сервера и хранится зашифрованно только на этом устройстве.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: text,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: 'Ключ управления',
+                    errorText: error,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (AdminLink.parse(text.text) == null) {
+                  update(() => error = 'Это не ключ управления VNE');
+                } else {
+                  Navigator.pop(context, text.text.trim());
+                }
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (link == null) return false;
+    final old = widget.settings.admin;
+    widget.settings.admin = link;
+    try {
+      await _save();
+      return true;
+    } catch (_) {
+      widget.settings.admin = old;
+      _message('Не удалось сохранить ключ управления');
+      return false;
+    }
+  }
+
+  Future<void> _invite() async {
+    var link = AdminLink.parse(widget.settings.admin);
+    if (link == null) {
+      if (!await _setupAdmin()) return;
+      link = AdminLink.parse(widget.settings.admin);
+      if (link == null || !mounted) return;
+    }
+    final client = AdminClient(link);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => InviteDialog(
+        client: client,
+        onForget: () async {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('Отвязать сервер?'),
+              content: const Text(
+                'Ключ управления удалится с этого устройства. Приглашённые продолжат работать.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Отвязать'),
+                ),
+              ],
+            ),
+          );
+          if (ok != true) return;
+          widget.settings.admin = '';
+          try {
+            await _save();
+          } catch (_) {
+            _message('Не удалось сохранить настройки');
+          }
+          _changed();
+        },
+      ),
+    );
+  }
+
   Widget _diagnostics() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -1048,6 +1156,20 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
                 ),
               ),
           ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      _Glass(
+        child: ListTile(
+          leading: const Icon(Icons.person_add_alt_1),
+          title: const Text('Пригласить человека'),
+          subtitle: Text(
+            widget.settings.admin.isEmpty
+                ? 'Подключите управление серверами'
+                : 'Личные ключи на все серверы • список и отключение',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _invite,
         ),
       ),
       const SizedBox(height: 12),

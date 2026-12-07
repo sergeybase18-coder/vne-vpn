@@ -75,6 +75,14 @@ class VnePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             }
             "save" -> background(result) { save(payload); true }
             "load" -> background(result) { load() }
+            // Отправка приглашения через стандартное меню Android «Поделиться».
+            "share" -> {
+                val a = activity ?: run { result.error("ACTIVITY", "Откройте приложение", null); return }
+                val text = JSONObject(payload).optString("text")
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                a.startActivity(Intent.createChooser(send, "Отправить приглашение"))
+                result.success(null)
+            }
             "vpnSettings" -> { activity?.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)); result.success(null) }
             "apps" -> background(result) {
                 val pm = context.packageManager

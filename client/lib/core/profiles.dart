@@ -36,7 +36,8 @@ class ProfileCodec {
       if (text.trimLeft().startsWith('{')) return decode(jsonDecode(text));
       final nodes = <ServerNode>[];
       for (final line in const LineSplitter().convert(text.trim())) {
-        if (line.trim().isEmpty) continue;
+        // Пояснительный текст приглашения пропускаем: берём только ссылки.
+        if (!RegExp(r'^[a-z0-9+.-]+://', caseSensitive: false).hasMatch(line.trim())) continue;
         nodes.add(_uri(Uri.parse(line.trim()), country));
       }
       if (nodes.isEmpty)
@@ -283,19 +284,22 @@ class VpnSettings {
   List<String> excludedApps = [];
   String animation = 'fps60';
   String country = 'auto';
+  String admin = '';
   Map<String, dynamic> toJson() => {
     'directDomains': directDomains,
     'directIPs': directIPs,
     'excludedApps': excludedApps,
     'animation': animation,
     'country': country,
+    if (admin.isNotEmpty) 'admin': admin,
   };
   static VpnSettings fromJson(Map<String, dynamic> value) => VpnSettings()
     ..directDomains = List<String>.from(value['directDomains'] as List? ?? [])
     ..directIPs = List<String>.from(value['directIPs'] as List? ?? [])
     ..excludedApps = List<String>.from(value['excludedApps'] as List? ?? [])
     ..animation = value['animation'] as String? ?? 'fps60'
-    ..country = value['country'] as String? ?? 'auto';
+    ..country = value['country'] as String? ?? 'auto'
+    ..admin = value['admin'] as String? ?? '';
 
   static List<String> parseDomains(String text) => text
       .split(RegExp(r'[\s,;]+'))
