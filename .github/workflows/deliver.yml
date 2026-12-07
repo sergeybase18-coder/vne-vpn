@@ -1,0 +1,45 @@
+name: VNE deliver builds
+# Кладёт готовые APK (arm64) и EXE последней успешной сборки в ветку `builds`,
+# чтобы их можно было передать владельцу без входа в GitHub. Ничего не публикует:
+# репозиторий остаётся приватным.
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/client-build]
+    paths: ['.github/workflows/deliver.yml', '.github/deliver.txt']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts of the latest successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          RUN=$(gh run list -R "$REPO" -w "VNE client build" -b chatgpt/client-build -s success -L 1 --json databaseId,headSha -q '.[0].databaseId')
+          SHA=$(gh run list -R "$REPO" -w "VNE client build" -b chatgpt/client-build -s success -L 1 --json headSha -q '.[0].headSha')
+          gh run download "$RUN" -R "$REPO" -n VNE-Android-APKs -n VNE-Windows-Setup -D dl
+          mkdir out
+          cp dl/VNE-Android-APKs/*arm64*.apk out/VNE-Android-arm64.apk
+          cp dl/VNE-Windows-Setup/*.exe out/VNE-Setup-Windows-x64.exe
+          cd out
+          sha256sum * > SHA256SUMS
+          printf 'run=%s\ncommit=%s\n' "$RUN" "$SHA" > BUILD.txt
+          cat SHA256SUMS BUILD.txt
+      - name: Push to the builds branch (single commit, replaced each time)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd out
+          git init -q -b builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "VNE builds $(sed -n 's/^commit=//p' BUILD.txt | cut -c1-7)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" builds
