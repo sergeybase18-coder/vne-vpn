@@ -36,8 +36,13 @@ class ProfileCodec {
       if (text.trimLeft().startsWith('{')) return decode(jsonDecode(text));
       final nodes = <ServerNode>[];
       for (final line in const LineSplitter().convert(text.trim())) {
-        // Пояснительный текст приглашения пропускаем: берём только ссылки.
-        if (!RegExp(r'^[a-z0-9+.-]+://', caseSensitive: false).hasMatch(line.trim())) continue;
+        // Текст приглашения и веб-ссылки (страница скачивания) пропускаем:
+        // берём только ссылки подключения.
+        final l = line.trim();
+        if (!RegExp(r'^[a-z0-9+.-]+://', caseSensitive: false).hasMatch(l) ||
+            RegExp(r'^https?://', caseSensitive: false).hasMatch(l)) {
+          continue;
+        }
         nodes.add(_uri(Uri.parse(line.trim()), country));
       }
       if (nodes.isEmpty)

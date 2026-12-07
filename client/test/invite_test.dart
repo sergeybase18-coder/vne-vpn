@@ -25,6 +25,7 @@ void main() {
 
   test('a whole invite message imports all servers and skips the text', () {
     final message = inviteMessage(
+      'Скачать VNE и ключ: https://62-109-26-124.sslip.io:9443/i/AbCdEfGhIjKl\n\n'
       'vless://$id@203.0.113.5:443?security=reality&type=tcp&flow=xtls-rprx-vision&pbk=AAAA&sni=ya.ru&vnecountry=ru#VNE-RU-1-ivan\n'
       'vless://$id@198.51.100.7:8443?security=reality&type=xhttp&path=%2Fabc&mode=auto&pbk=BBBB&sni=www.microsoft.com&vnecountry=nl#VNE-NL-2-ivan\n'
       'hysteria2://secretsecret@198.51.100.7:443?sni=198-51-100-7.sslip.io&vnecountry=nl#VNE-NL-3-ivan',
