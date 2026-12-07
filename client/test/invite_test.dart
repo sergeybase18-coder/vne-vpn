@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vne_client/core/admin.dart';
-import 'package:vne_client/core/models.dart';
 import 'package:vne_client/core/profiles.dart';
 import 'package:vne_client/ui/invite_dialog.dart';
 
