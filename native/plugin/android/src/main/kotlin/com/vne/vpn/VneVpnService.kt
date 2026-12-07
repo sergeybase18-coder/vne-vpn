@@ -16,6 +16,10 @@ import java.util.concurrent.Executors
 
 class VneVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
+    // true — интерфейс создан системой (Always-on / перезапуск) без ядра:
+    // трафик заблокирован, исключения приложений не применены.
+    @Volatile var blockingOnly = false
+        private set
     private val notices = Executors.newSingleThreadScheduledExecutor()
     private var lastNotice = ""
     companion object {
@@ -33,11 +37,12 @@ class VneVpnService : VpnService() {
         startForeground(39, notification("Подготовка VPN"))
         notices.scheduleAtFixedRate({
             try {
-                val state = JSONObject(Vnecore.handle("status", "{}"))
+                val state = JSONObject(statusJson())
                 val text = when (state.optString("status")) {
                     "running" -> "Защищённое соединение установлено"
                     "starting", "switching" -> "Подключение. Защита трафика включена."
                     "failed" -> if (state.optBoolean("killSwitch")) "Нет связи с сервером. Трафик заблокирован." else "Защита не подтверждена. Откройте VNE."
+                    "blocked" -> "Трафик заблокирован VNE. Откройте приложение."
                     else -> "Ожидание подключения"
                 }
                 if (text != lastNotice) { lastNotice = text; manager.notify(39, notification(text)) }
@@ -50,30 +55,50 @@ class VneVpnService : VpnService() {
         return builder.setContentTitle("VNE VPN").setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock).setOngoing(true).build()
     }
+    private fun buildTunnel(args: JSONObject): ParcelFileDescriptor? {
+        val builder = Builder().setSession("VNE").setMtu(1280)
+            .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
+            .addRoute("0.0.0.0", 0).addRoute("::", 0)
+            .addDnsServer("1.1.1.1").addDnsServer("1.0.0.1")
+        // All apps are captured unless the owner explicitly excluded them.
+        // VNE itself uses protect(fd), never addDisallowedApplication(VNE).
+        val excluded = args.optJSONArray("excludedApps")
+        if (excluded != null) for (i in 0 until excluded.length()) {
+            val pkg = excluded.getString(i)
+            if (pkg != packageName) builder.addDisallowedApplication(pkg)
+        }
+        // setMetered(false) не вызываем: на мобильной сети VPN должен оставаться лимитным.
+        return builder.establish()
+    }
+    /** Статус ядра; если есть только системный блокирующий интерфейс — честно «blocked». */
+    fun statusJson(): String {
+        val raw = Vnecore.handle("status", "{}")
+        if (!blockingOnly) return raw
+        return JSONObject(raw).put("status", "failed").put("killSwitch", true)
+            .put("blocked", true).put("error", "Трафик заблокирован VNE").toString()
+    }
     @Synchronized fun startTunnel(payload: String): String {
         val args = JSONObject(payload)
+        if (blockingOnly) {
+            // Пересобрать интерфейс с полной конфигурацией (исключения приложений, DNS).
+            // Новый establish() заменяет старый без окна без защиты; старый закрываем после.
+            val old = tunnel; tunnel = null; blockingOnly = false
+            val fresh = buildTunnel(args)
+            old?.close()
+            tunnel = fresh ?: return "{\"ok\":false,\"error\":\"Нет разрешения на VPN\"}"
+        }
         if (tunnel == null) {
-            val builder = Builder().setSession("VNE").setMtu(1280)
-                .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
-                .addRoute("0.0.0.0", 0).addRoute("::", 0)
-                .addDnsServer("1.1.1.1").addDnsServer("1.0.0.1")
-            // All apps are captured unless the owner explicitly excluded them.
-            // VNE itself uses protect(fd), never addDisallowedApplication(VNE).
-            val excluded = args.optJSONArray("excludedApps")
-            if (excluded != null) for (i in 0 until excluded.length()) {
-                val pkg = excluded.getString(i)
-                if (pkg != packageName) builder.addDisallowedApplication(pkg)
-            }
-            if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
-            tunnel = builder.establish() ?: return "{\"ok\":false,\"error\":\"Нет разрешения на VPN\"}"
+            tunnel = buildTunnel(args) ?: return "{\"ok\":false,\"error\":\"Нет разрешения на VPN\"}"
         }
         args.put("tunFd", tunnel!!.fd)
         // Keep the OS descriptor even after a failed handshake or protocol change.
         return Vnecore.handle("start", args.toString())
     }
-    @Synchronized fun disconnect(): String {
+    // Без @Synchronized: команда stop должна прервать идущий startTunnel
+    // (ядро отменяет текущую проверку), а не ждать его завершения.
+    fun disconnect(): String {
         val response = Vnecore.handle("stop", "{}")
-        tunnel?.close(); tunnel = null
+        synchronized(this) { tunnel?.close(); tunnel = null; blockingOnly = false }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return response
@@ -85,6 +110,7 @@ class VneVpnService : VpnService() {
             tunnel = Builder().setSession("VNE • защита").setMtu(1280)
                 .addAddress("172.29.0.2", 30).addAddress("fd39:766e::2", 126)
                 .addRoute("0.0.0.0", 0).addRoute("::", 0).addDnsServer("1.1.1.1").establish()
+            blockingOnly = tunnel != null
         }
         return START_STICKY
     }

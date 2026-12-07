@@ -125,9 +125,17 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
     _ctrl = ConnectionController(
       engine: _engine,
       catalog: _catalog,
-      deviceCountryCode:
-          WidgetsBinding.instance.platformDispatcher.locale.countryCode,
+      // Язык системы не равен местоположению (H4): страна берётся из мобильной
+      // сети Android; на Windows её нет — «Авто» опирается на последний выбор.
+      deviceCountryCode: null,
     );
+    final ctrl = _ctrl;
+    MethodChannelVpnEngine.channel
+        .invokeMethod<String>('country')
+        .then((code) {
+          if (code != null && identical(ctrl, _ctrl)) ctrl.deviceCountryCode = code;
+        })
+        .catchError((Object _) {});
     final chosen = _catalog.countries
         .where((c) => c.code == widget.settings.country)
         .firstOrNull;

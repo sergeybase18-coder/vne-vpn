@@ -176,6 +176,10 @@ jobs:
             sleep 0.25
           done
           if ! test -s packaging/android/out/live-profile.uri; then cat packaging/android/out/fixture.log; exit 1; fi
+          # Трафик фикстуры выходит из страны раннера: профили помечаются ею,
+          # чтобы проверка фактической страны выхода (H3) оставалась строгой.
+          curl -fsS https://1.1.1.1/cdn-cgi/trace | sed -n 's/^loc=//p' | tr 'A-Z' 'a-z' > packaging/android/out/exit-country.txt
+          grep -Eq '^[a-z]{2}$' packaging/android/out/exit-country.txt
       - name: Install and launch the release APK on Android
         if: matrix.platform == 'android'
         timeout-minutes: 12

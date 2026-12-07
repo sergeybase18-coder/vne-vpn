@@ -13,20 +13,27 @@ class DelayedEngine implements VpnEngine {
   final entered = Completer<void>();
   final release = Completer<void>();
   bool running = false;
+  bool stopCalledDuringStart = false;
+  bool _inStart = false;
   @override
   Stream<EngineStatus> get status => const Stream.empty();
   @override
   Future<ProbeResult> probe(Candidate c) async => const ProbeResult(ok: true);
   @override
   Future<void> start(Candidate c) async {
+    _inStart = true;
     entered.complete();
     await release.future;
     running = true;
+    _inStart = false;
   }
   @override
   Future<void> switchTo(Candidate c) => start(c);
   @override
-  Future<void> stop() async { running = false; }
+  Future<void> stop() async {
+    if (_inStart) stopCalledDuringStart = true;
+    running = false;
+  }
 }
 
 void main() {
@@ -42,5 +49,7 @@ void main() {
     expect(engine.running, isFalse);
     expect(ctrl.active, isNull);
     expect(ctrl.state, ConnState.off);
+    // stop должен уйти в ядро сразу, не дожидаясь завершения start (M2).
+    expect(engine.stopCalledDuringStart, isTrue);
   });
 }

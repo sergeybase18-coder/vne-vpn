@@ -85,4 +85,20 @@ void main() {
       );
     },
   );
+
+  test('vnecountry in the link sets the exit country', () {
+    const de = Country(code: 'de', name: 'Германия', region: Region.europe);
+    final c = ProfileCodec.import(
+      'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@203.0.113.5:443?security=reality&type=tcp&pbk=AAAA&sni=example.com&vnecountry=US',
+      de,
+    );
+    expect(c.servers.single.country.code, 'us');
+    expect(
+      () => ProfileCodec.import(
+        'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@203.0.113.5:443?security=reality&type=tcp&pbk=AAAA&sni=example.com&vnecountry=usa',
+        de,
+      ),
+      throwsA(isA<ProfileFormatException>()),
+    );
+  });
 }

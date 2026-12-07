@@ -54,10 +54,12 @@ class CountrySelector {
 
     final inRussia = deviceCountryCode.toLowerCase() == 'ru';
     final target = inRussia ? Region.europe : Region.russia;
+    // Нет серверов нужного региона — «Авто» берёт лучший из имеющихся, а не ошибку.
     return _bestOf(
-      countries.where((c) => c.region == target),
-      latencyByCountry,
-    );
+          countries.where((c) => c.region == target),
+          latencyByCountry,
+        ) ??
+        _bestOf(countries, latencyByCountry);
   }
 
   Country? _bestOf(Iterable<Country> list, Map<String, int> lat) {

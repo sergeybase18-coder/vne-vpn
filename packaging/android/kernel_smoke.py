@@ -9,6 +9,12 @@ PACKAGE = 'com.vne.vpn.client'
 # Deliberately unreachable public test fixture, not user credentials.
 FIXTURE = 'vless://ed6ea550-6fc9-4c48-bf42-df0087598701@127.0.0.1:1?security=tls&type=xhttp&path=/vne&sni=localhost'
 
+def with_country(uri, out):
+    # Exit-country check is strict; label CI profiles with the runner's real country.
+    cc = (out / 'exit-country.txt').read_text().strip()
+    base, sep, frag = uri.partition('#')
+    return base + ('&' if '?' in base else '?') + 'vnecountry=' + cc + sep + frag
+
 def run(adb, out):
     def nodes():
         adb('shell', 'rm', '-f', '/sdcard/vne-kernel.xml')
@@ -90,7 +96,7 @@ def run(adb, out):
     probe('baseline-ip', True, dns=False, attempts=6)
     probe('baseline-dns', True, attempts=6)
     click_text('Серверы')
-    add_profile(FIXTURE, '127.0.0.1')
+    add_profile(with_country(FIXTURE, out), '127.0.0.1')
     click_text('Главная')
     click_text('Подключиться')
     permission = wait_for(lambda n: n.get('resource-id') == 'android:id/button1' and n.get('package') == 'com.android.vpndialogs', 'Android VPN permission')[-1]
@@ -119,7 +125,7 @@ def run(adb, out):
     print('Keystore profile restored in a new process', flush=True)
     # The dead XHTTP candidate remains first in protocol preference. The real
     # loopback REALITY fixture proves fallback and actual OS TUN data routing.
-    add_profile((out / 'live-profile.uri').read_text().strip(), '10.0.2.2')
+    add_profile(with_country((out / 'live-profile.uri').read_text().strip(), out), '10.0.2.2')
     click_text('Главная')
     click_text('Подключиться')
     wait_for(lambda n: text(n) == 'VPN ПОДКЛЮЧЕН', 'live REALITY tunnel after XHTTP fallback')

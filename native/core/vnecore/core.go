@@ -93,17 +93,18 @@ type request struct {
 	TunFD         int         `json:"tunFd"`
 }
 type snapshot struct {
-	OK         bool   `json:"ok"`
-	Status     string `json:"status"`
-	Error      string `json:"error,omitempty"`
-	ID         string `json:"id,omitempty"`
-	Protocol   string `json:"protocol,omitempty"`
-	Country    string `json:"country,omitempty"`
-	LatencyMs  int64  `json:"latencyMs"`
-	Up         int64  `json:"up"`
-	Down       int64  `json:"down"`
-	Since      int64  `json:"since"`
-	KillSwitch bool   `json:"killSwitch"`
+	OK          bool   `json:"ok"`
+	Status      string `json:"status"`
+	Error       string `json:"error,omitempty"`
+	ID          string `json:"id,omitempty"`
+	Protocol    string `json:"protocol,omitempty"`
+	Country     string `json:"country,omitempty"`
+	ExitCountry string `json:"exitCountry,omitempty"`
+	LatencyMs   int64  `json:"latencyMs"`
+	Up          int64  `json:"up"`
+	Down        int64  `json:"down"`
+	Since       int64  `json:"since"`
+	KillSwitch  bool   `json:"killSwitch"`
 }
 
 var mu sync.Mutex
@@ -326,7 +327,18 @@ func guard(v *core.Instance) {
 // check measures real TLS+HTTP data through the encrypted outbound, never a
 // direct TCP ping or an unauthenticated local SOCKS port. TLS is verified.
 func check(v *core.Instance, full ...bool) (int64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ms, _, err := checkExit(v, full...)
+	return ms, err
+}
+
+// checkExit also returns the exit country reported by the trace endpoint (loc=).
+func checkExit(v *core.Instance, full ...bool) (int64, string, error) {
+	transfer := len(full) > 0 && full[0]
+	timeout := 8 * time.Second
+	if transfer {
+		timeout = 14 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cancelMu.Lock()
 	activeCancel = cancel
@@ -341,30 +353,60 @@ func check(v *core.Instance, full ...bool) (int64, error) {
 		return core.Dial(c, v, dest)
 	}}
 	defer tr.CloseIdleConnections()
-	url := "https://1.1.1.1/cdn-cgi/trace"
-	transfer := len(full) > 0 && full[0]
-	if transfer {
-		url = "https://speed.cloudflare.com/__down?bytes=131072"
+	client := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(url string, limit int64) ([]byte, error) {
+		req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(io.LimitReader(res.Body, limit))
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != 200 {
+			return nil, errors.New("tunnel check failed")
+		}
+		return b, nil
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	started := time.Now()
-	res, err := (&http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
-	if err != nil {
-		return 0, err
+	b, err := get("https://1.1.1.1/cdn-cgi/trace", 4096)
+	if err != nil || !bytes.Contains(b, []byte("ip=")) {
+		return 0, "", errors.New("tunnel check failed")
 	}
-	defer res.Body.Close()
-	limit := int64(4096)
+	ms := time.Since(started).Milliseconds()
+	loc := traceCountry(b)
 	if transfer {
-		limit = 131073
+		// A fresh connection must carry 128 KiB: catches DPI that freezes a flow
+		// after the first ~16-33 KB while short requests still pass.
+		d, err := get("https://speed.cloudflare.com/__down?bytes=131072", 131073)
+		if err != nil || len(d) != 131072 {
+			return 0, loc, errors.New("tunnel check failed")
+		}
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, limit))
-	if err != nil {
-		return 0, err
+	return ms, loc, nil
+}
+
+// traceCountry extracts loc=XX from a cdn-cgi/trace body (lowercase, "" if absent).
+func traceCountry(b []byte) string {
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "loc="); ok && len(v) == 2 {
+			return strings.ToLower(v)
+		}
 	}
-	if res.StatusCode != 200 || (transfer && len(b) != 131072) || (!transfer && !bytes.Contains(b, []byte("ip="))) {
-		return 0, errors.New("tunnel check failed")
-	}
-	return time.Since(started).Milliseconds(), nil
+	return ""
+}
+
+// exitMatches: the real exit country must equal the selected country (D-018).
+func exitMatches(c candidate, loc string) bool {
+	return loc != "" && strings.EqualFold(loc, c.Country)
+}
+
+// suspectStall: traffic is being sent but almost nothing comes back over two
+// health intervals — typical of a frozen flow. Triggers an immediate full check.
+func suspectStall(upDelta, downDelta int64) bool {
+	return upDelta >= 32*1024 && downDelta < 16*1024 && downDelta*4 < upDelta
 }
 
 // Handle has a JSON-only ABI for gomobile and the Windows named pipe service.
@@ -457,13 +499,19 @@ func Handle(method, payload string) string {
 			snap.Status = "failed"
 			return fail("Ядро отклонило профиль")
 		}
-		ms, err := check(running, true)
+		ms, loc, err := checkExit(running, true)
 		if err != nil {
 			guard(running)
 			snap.Status = "failed"
 			return fail("Соединение не прошло проверку")
 		}
+		if !exitMatches(r.candidate, loc) {
+			guard(running)
+			snap.Status = "failed"
+			return fail("Страна выхода " + strings.ToUpper(loc) + " не совпадает с выбранной " + strings.ToUpper(r.candidate.Country))
+		}
 		setActive(r.candidate, ms)
+		snap.ExitCountry = loc
 	case "stop":
 		generation++
 		if running != nil {
@@ -505,6 +553,8 @@ func setActive(c candidate, ms int64) {
 func monitor(gen uint64) {
 	ticker := time.NewTicker(2 * time.Second)
 	lastHealth := time.Now()
+	lastFull := time.Now()
+	var prevUp, prevDown int64 = -1, -1
 	defer ticker.Stop()
 	failures := 0
 	for range ticker.C {
@@ -519,7 +569,20 @@ func monitor(gen uint64) {
 			continue
 		}
 		lastHealth = time.Now()
-		ms, err := check(running)
+		// Light check every 15 s; full 128 KiB check every 10 min or at once
+		// when traffic looks frozen (sent but not received).
+		full := time.Since(lastFull) >= 10*time.Minute
+		if prevUp >= 0 && suspectStall(snap.Up-prevUp, snap.Down-prevDown) {
+			full = true
+		}
+		prevUp, prevDown = snap.Up, snap.Down
+		if full {
+			lastFull = time.Now()
+		}
+		ms, loc, err := checkExit(running, full)
+		if err == nil && !exitMatches(candidate{Country: current.Country}, loc) {
+			err = errors.New("exit country changed")
+		}
 		if err == nil {
 			failures = 0
 			snap.LatencyMs = ms
@@ -528,6 +591,9 @@ func monitor(gen uint64) {
 			continue
 		}
 		failures++
+		if full {
+			failures = 2 // a failed 128 KiB transfer means a frozen tunnel: switch now
+		}
 		if failures < 2 {
 			mu.Unlock()
 			continue
@@ -549,8 +615,9 @@ func monitor(gen uint64) {
 			if replace(running, c) != nil {
 				continue
 			}
-			if ms, err := check(running); err == nil {
+			if ms, loc, err := checkExit(running, true); err == nil && exitMatches(c, loc) {
 				setActive(c, ms)
+				snap.ExitCountry = loc
 				failures = 0
 				break
 			}

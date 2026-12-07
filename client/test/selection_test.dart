@@ -56,4 +56,11 @@ void main() {
     expect(c.active!.server.country, de);
     expect(c.active.toString(), isNot(first));
   });
+
+  test('авто: нет серверов нужного региона — берётся доступная страна', () {
+    const onlyEu = ServerCatalog([
+      ServerNode(id: 'de-1', country: de, host: 'x', protocols: [VpnProtocol.xhttpReality]),
+    ]);
+    expect(sel.resolve(choice: const AutoCountry(), catalog: onlyEu, deviceCountryCode: 'bg'), de);
+  });
 }

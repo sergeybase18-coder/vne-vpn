@@ -184,6 +184,9 @@ class ConnectionController extends ChangeNotifier {
     _stopping = true;
     final attempt = ++_attempt;
     try {
+      // Сразу: нативное ядро прерывает идущий start/переключение (M2).
+      await engine.stop();
+      // И после очереди: если start успел завершиться, туннель всё равно остановлен.
       await _serializeEngine(() async {
         await engine.stop();
         active = null;

@@ -33,6 +33,8 @@ class VnePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private var activity: Activity? = null
     private var binding: ActivityPluginBinding? = null
     private val worker = Executors.newSingleThreadExecutor()
+    // stop и status идут мимо очереди worker: «Отключиться» не ждёт долгий start.
+    private val control = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pending: Pair<String, MethodChannel.Result>? = null
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
@@ -40,8 +42,9 @@ class VnePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         channel = MethodChannel(b.binaryMessenger, "vne/engine")
         channel.setMethodCallHandler(this)
     }
-    private fun background(result: MethodChannel.Result, block: () -> Any?) {
-        worker.execute {
+    private fun background(result: MethodChannel.Result, block: () -> Any?) = run(worker, result, block)
+    private fun run(executor: java.util.concurrent.ExecutorService, result: MethodChannel.Result, block: () -> Any?) {
+        executor.execute {
             try { val value = block(); main.post { result.success(value) } }
             catch (_: Exception) { main.post { result.error("VPN", "Операция VPN не выполнена", null) } }
         }
@@ -60,9 +63,16 @@ class VnePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             }
             "stop" -> {
                 pending?.second?.error("CANCELLED", "Подключение отменено", null); pending = null
-                background(result) { VneVpnService.instance?.disconnect() ?: Vnecore.handle("stop", "{}") }
+                run(control, result) { VneVpnService.instance?.disconnect() ?: Vnecore.handle("stop", "{}") }
             }
-            "probe", "status" -> background(result) { Vnecore.handle(call.method, payload) }
+            "status" -> run(control, result) { VneVpnService.instance?.statusJson() ?: Vnecore.handle("status", "{}") }
+            "probe" -> background(result) { Vnecore.handle(call.method, payload) }
+            // Страна мобильной сети (а не язык системы) — для режима «Авто».
+            "country" -> {
+                val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+                val iso = (tm?.networkCountryIso ?: "").ifEmpty { tm?.simCountryIso ?: "" }.lowercase()
+                result.success(if (iso.length == 2) iso else null)
+            }
             "save" -> background(result) { save(payload); true }
             "load" -> background(result) { load() }
             "vpnSettings" -> { activity?.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)); result.success(null) }

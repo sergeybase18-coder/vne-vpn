@@ -51,8 +51,22 @@ class ProfileCodec {
     }
   }
 
-  static ServerNode _uri(Uri uri, Country country) {
+  static ServerNode _uri(Uri uri, Country selected) {
     final q = uri.queryParameters;
+    // Ссылка может сама указывать страну выхода: vnecountry=xx. Ядро всё равно
+    // сверяет её с фактической страной выхода при подключении (H3).
+    final cc = q['vnecountry']?.toLowerCase();
+    if (cc != null && !RegExp(r'^[a-z]{2}$').hasMatch(cc)) {
+      throw const ProfileFormatException('Некорректный код страны в ссылке');
+    }
+    final country = cc == null
+        ? selected
+        : knownCountries.where((c) => c.code == cc).firstOrNull ??
+            Country(
+              code: cc,
+              name: cc.toUpperCase(),
+              region: cc == 'ru' ? Region.russia : Region.europe,
+            );
     final port = uri.hasPort ? uri.port : 443;
     if (uri.host.isEmpty || port < 1 || port > 65535) {
       throw const ProfileFormatException(
