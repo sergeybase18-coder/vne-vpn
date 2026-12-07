@@ -42,7 +42,9 @@ class AdminClient {
       req.headers
         ..set(HttpHeaders.authorizationHeader, 'Bearer ${link.token}')
         ..contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(body)));
+      final bytes = utf8.encode(jsonEncode(body));
+      req.contentLength = bytes.length;
+      req.add(bytes);
       final res = await req.close().timeout(const Duration(seconds: 60));
       final text = await res
           .transform(utf8.decoder)
