@@ -1060,7 +1060,13 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
                 : 'Последняя проверка: ${_lastPoll!.hour}:${_lastPoll!.minute.toString().padLeft(2, '0')}',
           ),
           trailing: const Icon(Icons.network_check),
-          onTap: _editable ? _probeAll : null,
+          onTap: _editable
+              ? _probeAll
+              : () => _message(
+                  _ctrl.state == ConnState.off
+                      ? 'Сначала снимите блокировку на главном экране'
+                      : 'Отключите VPN, чтобы проверить серверы',
+                ),
         ),
       ),
       const SizedBox(height: 12),
