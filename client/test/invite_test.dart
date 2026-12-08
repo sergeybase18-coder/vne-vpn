@@ -47,4 +47,11 @@ void main() {
     expect(VpnSettings.fromJson(s.toJson()).admin, 'vneadmin://x@h:1');
     expect(VpnSettings().toJson().containsKey('admin'), isFalse);
   });
+
+  test('a page-only invite is recognised, a full one is not', () {
+    const page = 'https://62-109-26-124.sslip.io:9443/i/toabASnIQ7MyQWSn';
+    expect(invitePageIn(invitePageMessage(page)), page);
+    expect(invitePageIn('vless://x@h:1\n$page'), isNull);
+    expect(invitePageIn('https://example.com/about'), isNull);
+  });
 }

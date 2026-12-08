@@ -66,9 +66,43 @@ class AdminClient {
     }
   }
 
-  Future<String> invite(String name) async =>
-      (await _post('/invite', {'name': name}))['links'] as String? ?? '';
+  /// Создаёт ключи; возвращает адрес страницы приглашения (или ссылки,
+  /// если сервер старый и страницы не отдаёт).
+  Future<({String page, String links})> invite(String name) async {
+    final data = await _post('/invite', {'name': name});
+    return (page: data['page'] as String? ?? '', links: data['links'] as String? ?? '');
+  }
   Future<void> remove(String name) => _post('/remove', {'name': name});
   Future<List<String>> users() async =>
       List<String>.from((await _post('/users', {}))['users'] as List? ?? []);
+}
+
+/// Ссылка на страницу приглашения: https://хост/i/КОД.
+final invitePage = RegExp(r'https://[A-Za-z0-9.:-]+/i/[A-Za-z0-9_-]{10,20}');
+
+/// Текст похож на приглашение без самих ключей (только ссылка на страницу).
+String? invitePageIn(String text) =>
+    RegExp(r'(vless|hysteria2|hy2)://', caseSensitive: false).hasMatch(text)
+        ? null
+        : invitePage.firstMatch(text)?.group(0);
+
+/// Скачивает личные ключи приглашённого со страницы приглашения.
+Future<String> fetchInviteKeys(String page) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final req = await client.getUrl(Uri.parse('$page/keys')).timeout(const Duration(seconds: 15));
+    final res = await req.close().timeout(const Duration(seconds: 30));
+    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+    if (res.statusCode == 404) throw const AdminException('Приглашение не найдено или отключено');
+    if (res.statusCode != 200 || !text.contains('://')) {
+      throw const AdminException('Не удалось получить ключ из приглашения');
+    }
+    return text;
+  } on AdminException {
+    rethrow;
+  } catch (_) {
+    throw const AdminException('Нет связи с сервером приглашения');
+  } finally {
+    client.close(force: true);
+  }
 }

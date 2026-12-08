@@ -117,6 +117,7 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _message(widget.warning!),
       );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _inviteFromClipboard());
   }
 
   void _newController() {
@@ -322,11 +323,22 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
               child: const Text('Отмена'),
             ),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
+                var value = text.text;
+                final page = invitePageIn(value);
+                if (page != null) {
+                  try {
+                    value = await fetchInviteKeys(page);
+                  } on AdminException catch (e) {
+                    update(() => error = e.message);
+                    return;
+                  }
+                }
+                if (!context.mounted) return;
                 try {
                   Navigator.pop(
                     context,
-                    ProfileCodec.import(text.text, country),
+                    ProfileCodec.import(value, country),
                   );
                 } on ProfileFormatException catch (e) {
                   update(() => error = e.message);
@@ -340,11 +352,35 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
     );
     // The dialog may still animate out while its TextField uses the controller.
     if (result == null || !mounted) return;
+    await _applyImport(result);
+  }
+
+  /// Ключи из приглашения: если VNE пустой, а в буфере обмена ссылка
+  /// страницы приглашения (её кладёт туда кнопка «Скачать»), добавляем сами.
+  bool _inviteChecked = false;
+  Future<void> _inviteFromClipboard() async {
+    if (_inviteChecked || _catalog.servers.isNotEmpty || !_editable) return;
+    _inviteChecked = true;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final page = invitePageIn(data?.text ?? '');
+      if (page == null) return;
+      final keys = await fetchInviteKeys(page);
+      if (!mounted || _catalog.servers.isNotEmpty) return;
+      await _applyImport(ProfileCodec.import(keys, knownCountries.first), auto: true);
+    } on AdminException catch (e) {
+      _message(e.message);
+    } catch (_) {}
+  }
+
+  Future<void> _applyImport(ServerCatalog result, {bool auto = false}) async {
     final old = _catalog;
     final oldCountry = widget.settings.country;
     try {
       _catalog = ProfileCodec.merge(_catalog, result);
-      if (old.servers.isEmpty && result.countries.isNotEmpty) {
+      if (auto) {
+        widget.settings.country = 'auto';
+      } else if (old.servers.isEmpty && result.countries.isNotEmpty) {
         widget.settings.country = result.countries.first.code;
       }
       await _save();
@@ -353,7 +389,7 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
       _ctrl.dispose();
       _newController();
       setState(() {});
-      _message('Профиль добавлен');
+      _message(auto ? 'Ключ из приглашения добавлен — нажмите «Подключиться»' : 'Профиль добавлен');
     } catch (_) {
       _catalog = old;
       widget.settings.country = oldCountry;

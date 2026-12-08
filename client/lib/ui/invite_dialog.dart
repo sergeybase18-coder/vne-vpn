@@ -14,6 +14,12 @@ const inviteHeader =
 /// Текст приглашения: пояснение и личные ссылки (по одной в строке).
 String inviteMessage(String links) => '$inviteHeader\n\n${links.trim()}\n';
 
+/// Короткое приглашение: только ссылка на страницу скачивания.
+String invitePageMessage(String page) =>
+    'Вас пригласили в VNE — VPN без блокировок.\n'
+    'Откройте ссылку, нажмите «Скачать» и установите приложение — ключ добавится сам:\n'
+    '$page\n';
+
 Future<void> shareText(BuildContext context, String text) async {
   if (Platform.isAndroid) {
     try {
@@ -41,6 +47,7 @@ class _InviteDialogState extends State<InviteDialog> {
   final _name = TextEditingController();
   List<String>? _users;
   String? _error, _links, _busy;
+  String _message = '';
 
   @override
   void initState() {
@@ -74,11 +81,12 @@ class _InviteDialogState extends State<InviteDialog> {
       return;
     }
     await _run('Создаю ключи…', () async {
-      final links = await widget.client.invite(name);
-      if (links.isEmpty) throw const AdminException('Сервер не вернул ссылки');
+      final r = await widget.client.invite(name);
+      if (r.page.isEmpty && r.links.isEmpty) throw const AdminException('Сервер не вернул приглашение');
       if (!mounted) return;
       setState(() {
-        _links = links;
+        _links = r.page.isEmpty ? r.links : r.page;
+        _message = r.page.isEmpty ? inviteMessage(r.links) : invitePageMessage(r.page);
         _users = {...?_users, name}.toList()..sort();
         _name.clear();
       });
@@ -134,17 +142,17 @@ class _InviteDialogState extends State<InviteDialog> {
                   label: const Text('Создать приглашение'),
                 ),
               ] else ...[
-                const Text('Приглашение готово. Отправьте его вместе с приложением VNE.'),
+                const Text('Приглашение готово: одна ссылка — по ней скачивается VNE, ключ добавится сам.'),
                 const SizedBox(height: 12),
                 FilledButton.icon(
-                  onPressed: () => shareText(context, inviteMessage(_links!)),
+                  onPressed: () => shareText(context, _message),
                   icon: const Icon(Icons.send),
                   label: const Text('Отправить'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: inviteMessage(_links!)));
+                    await Clipboard.setData(ClipboardData(text: _message));
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Приглашение скопировано')),
