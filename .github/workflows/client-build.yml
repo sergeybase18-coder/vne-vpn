@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [chatgpt/client-build]
-    paths: ['client/**', 'native/**', 'packaging/**', '.github/workflows/client-build.yml']
+    paths: ['client/**', 'native/**', 'packaging/**', 'branding/**', '.github/workflows/client-build.yml']
 permissions:
   contents: read
 concurrency:
@@ -84,6 +84,14 @@ jobs:
       - name: Generate platform host
         working-directory: client
         run: flutter create --platforms=${{ matrix.platform }} --project-name vne_client .
+      - name: Apply VNE app icon
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = android ]; then
+            cp -r branding/android/res/. client/android/app/src/main/res/
+          else
+            cp branding/windows/app_icon.ico client/windows/runner/resources/app_icon.ico
+          fi
       - name: Remove generated template smoke test
         shell: bash
         run: rm -f client/test/widget_test.dart

@@ -13,6 +13,7 @@ Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
 UninstallDisplayIcon={app}\vne_client.exe
+SetupIconFile=..\..\branding\windows\app_icon.ico
 [Files]
 Source: "..\..\client\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
