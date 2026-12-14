@@ -17,15 +17,20 @@ SetupIconFile=..\..\branding\windows\app_icon.ico
 [Files]
 Source: "..\..\client\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{group}\VNE VPN"; Filename: "{app}\vne_client.exe"
-Name: "{autodesktop}\VNE VPN"; Filename: "{app}\vne_client.exe"
+; Ярлыки запускают VNE через задачу планировщика с наивысшими правами:
+; служба VPN принимает команды только от администратора, а так окно
+; «Контроль учётных записей» не появляется при каждом запуске (D-024).
+Name: "{group}\VNE VPN"; Filename: "{sys}\schtasks.exe"; Parameters: "/run /tn ""VNE VPN"""; IconFilename: "{app}\vne_client.exe"; Flags: runminimized
+Name: "{autodesktop}\VNE VPN"; Filename: "{sys}\schtasks.exe"; Parameters: "/run /tn ""VNE VPN"""; IconFilename: "{app}\vne_client.exe"; Flags: runminimized
 [Run]
 Filename: "{sys}\sc.exe"; Parameters: "create VNEVpn binPath= ""\""{app}\vne-service.exe\"""" start= demand DisplayName= ""VNE VPN"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "sidtype VNEVpn unrestricted"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "failure VNEVpn reset= 86400 actions= restart/1000/restart/5000/restart/10000"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start VNEVpn"; Flags: runhidden waituntilterminated
-Filename: "{app}\vne_client.exe"; Description: "Открыть VNE VPN"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{sys}\schtasks.exe"; Parameters: "/create /f /tn ""VNE VPN"" /tr ""\""{app}\vne_client.exe\"""" /sc once /st 00:00 /sd 01/01/2000 /rl highest"; Flags: runhidden waituntilterminated
+Filename: "{sys}\schtasks.exe"; Parameters: "/run /tn ""VNE VPN"""; Description: "Открыть VNE VPN"; Flags: postinstall nowait skipifsilent runhidden
 [UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/delete /f /tn ""VNE VPN"""; Flags: runhidden waituntilterminated; RunOnceId: "DeleteVNETask"
 Filename: "{sys}\sc.exe"; Parameters: "stop VNEVpn"; Flags: runhidden waituntilterminated; RunOnceId: "StopVNEVpn"
 Filename: "{sys}\sc.exe"; Parameters: "delete VNEVpn"; Flags: runhidden waituntilterminated; RunOnceId: "DeleteVNEVpn"
 [Code]
