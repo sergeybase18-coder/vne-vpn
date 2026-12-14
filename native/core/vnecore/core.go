@@ -409,6 +409,14 @@ func suspectStall(upDelta, downDelta int64) bool {
 	return upDelta >= 32*1024 && downDelta < 16*1024 && downDelta*4 < upDelta
 }
 
+// looksThrottled: requests leave but almost nothing comes back, and it is not a
+// bulk upload (a large upload legitimately receives little). Two such 15 s
+// periods in a row mean the network freezes long-lived flows even though fresh
+// health checks pass (seen with UDP on Russian ISPs): switch protocol anyway.
+func looksThrottled(upDelta, downDelta int64) bool {
+	return suspectStall(upDelta, downDelta) && upDelta < 2<<20
+}
+
 // Handle has a JSON-only ABI for gomobile and the Windows named pipe service.
 // Error details from Xray are deliberately not returned: they may contain keys.
 func Handle(method, payload string) string {
@@ -555,6 +563,7 @@ func monitor(gen uint64) {
 	lastHealth := time.Now()
 	lastFull := time.Now()
 	var prevUp, prevDown int64 = -1, -1
+	throttled := 0
 	defer ticker.Stop()
 	failures := 0
 	for range ticker.C {
@@ -575,6 +584,11 @@ func monitor(gen uint64) {
 		if prevUp >= 0 && suspectStall(snap.Up-prevUp, snap.Down-prevDown) {
 			full = true
 		}
+		if prevUp >= 0 && looksThrottled(snap.Up-prevUp, snap.Down-prevDown) {
+			throttled++
+		} else {
+			throttled = 0
+		}
 		prevUp, prevDown = snap.Up, snap.Down
 		if full {
 			lastFull = time.Now()
@@ -582,6 +596,11 @@ func monitor(gen uint64) {
 		ms, loc, err := checkExit(running, full)
 		if err == nil && !exitMatches(candidate{Country: current.Country}, loc) {
 			err = errors.New("exit country changed")
+		}
+		frozen := err == nil && throttled >= 2
+		if frozen {
+			err = errors.New("traffic frozen")
+			throttled = 0
 		}
 		if err == nil {
 			failures = 0
@@ -591,7 +610,7 @@ func monitor(gen uint64) {
 			continue
 		}
 		failures++
-		if full {
+		if full || frozen {
 			failures = 2 // a failed 128 KiB transfer means a frozen tunnel: switch now
 		}
 		if failures < 2 {

@@ -36,3 +36,20 @@ func TestSuspectStall(t *testing.T) {
 		}
 	}
 }
+
+func TestLooksThrottled(t *testing.T) {
+	cases := []struct {
+		up, down int64
+		want     bool
+	}{
+		{200 << 10, 0, true},          // requests go out, nothing comes back
+		{200 << 10, 300 << 10, false}, // normal browsing
+		{8 << 20, 4 << 10, false},     // bulk upload: little download is normal
+		{10 << 10, 0, false},          // idle
+	}
+	for _, c := range cases {
+		if got := looksThrottled(c.up, c.down); got != c.want {
+			t.Errorf("looksThrottled(%d,%d)=%v want %v", c.up, c.down, got, c.want)
+		}
+	}
+}
