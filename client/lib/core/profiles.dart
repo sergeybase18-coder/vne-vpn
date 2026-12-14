@@ -290,6 +290,7 @@ class VpnSettings {
   String animation = 'fps60';
   String country = 'auto';
   String admin = '';
+  String lastGood = '';
   Map<String, dynamic> toJson() => {
     'directDomains': directDomains,
     'directIPs': directIPs,
@@ -297,6 +298,7 @@ class VpnSettings {
     'animation': animation,
     'country': country,
     if (admin.isNotEmpty) 'admin': admin,
+    if (lastGood.isNotEmpty) 'lastGood': lastGood,
   };
   static VpnSettings fromJson(Map<String, dynamic> value) => VpnSettings()
     ..directDomains = List<String>.from(value['directDomains'] as List? ?? [])
@@ -304,7 +306,8 @@ class VpnSettings {
     ..excludedApps = List<String>.from(value['excludedApps'] as List? ?? [])
     ..animation = value['animation'] as String? ?? 'fps60'
     ..country = value['country'] as String? ?? 'auto'
-    ..admin = value['admin'] as String? ?? '';
+    ..admin = value['admin'] as String? ?? ''
+    ..lastGood = value['lastGood'] as String? ?? '';
 
   static List<String> parseDomains(String text) => text
       .split(RegExp(r'[\s,;]+'))

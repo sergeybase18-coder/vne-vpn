@@ -133,6 +133,11 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
       deviceCountryCode: null,
     );
     final ctrl = _ctrl;
+    if (widget.settings.lastGood.isNotEmpty) ctrl.remembered = widget.settings.lastGood;
+    ctrl.onWorking = (key) {
+      widget.settings.lastGood = key;
+      _save().catchError((Object _) {});
+    };
     MethodChannelVpnEngine.channel
         .invokeMethod<String>('country')
         .then((code) {

@@ -38,6 +38,11 @@ class ConnectionController extends ChangeNotifier {
   final Map<String, int> latencyByServer = {};
   final Map<String, int> latencyByCountry = {};
   final Set<String> backoff = {};
+
+  /// Последний способ, который реально заработал: пробуется первым,
+  /// чтобы не ждать отказов неработающих способов в той же сети.
+  String? remembered;
+  void Function(String)? onWorking;
   Country? _lastCountry;
   StreamSubscription<EngineStatus>? _sub;
   Future<void> _engineQueue = Future<void>.value();
@@ -91,6 +96,7 @@ class ConnectionController extends ChangeNotifier {
       catalog: catalog,
       latencyByServer: latencyByServer,
       backoff: backoff,
+      rememberedForNetwork: remembered,
     ).where((x) => x.toString() != exclude);
 
     for (final cand in list) {
@@ -210,6 +216,11 @@ class ConnectionController extends ChangeNotifier {
 
   void _set(ConnState s) {
     state = s;
+    final working = s == ConnState.on ? active?.toString() : null;
+    if (working != null && working != remembered) {
+      remembered = working;
+      onWorking?.call(working);
+    }
     if (s != ConnState.error) errorText = null;
     notifyListeners();
   }
