@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vne_client/core/connection_controller.dart';
 import 'package:vne_client/core/models.dart';
+import 'package:vne_client/core/selection.dart';
 import 'package:vne_client/core/vpn_engine.dart';
 
 const country = Country(code: 'fi', name: 'Финляндия', region: Region.europe);
