@@ -7,6 +7,9 @@ if ($installed.ExitCode -ne 0) { throw 'Installer did not complete' }
 # and start a fresh service token with the configured service SID.
 $upgraded = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=upgrade.log' -Wait -PassThru
 if ($upgraded.ExitCode -ne 0) { Get-Content upgrade.log; throw 'Installer upgrade did not complete' }
+$task = Get-ScheduledTask -TaskName 'VNE VPN' -ErrorAction SilentlyContinue
+if (-not $task -or $task.Principal.RunLevel -ne 'Highest') { Get-Content upgrade.log; throw 'VNE launch task (no UAC prompt) is missing' }
+if ($task.Actions[0].Execute -notlike '*vne_client.exe*') { throw 'VNE launch task points to the wrong program' }
 $service = Get-Service VNEVpn
 if ($service.Status -ne 'Running') { Get-Content install.log; throw 'VNE service is not running' }
 $pipe = [System.IO.Pipes.NamedPipeClientStream]::new('.', 'VNE-VPN-v1', [System.IO.Pipes.PipeDirection]::InOut)
