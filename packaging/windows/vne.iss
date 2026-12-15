@@ -27,7 +27,7 @@ Filename: "{sys}\sc.exe"; Parameters: "create VNEVpn binPath= ""\""{app}\vne-ser
 Filename: "{sys}\sc.exe"; Parameters: "sidtype VNEVpn unrestricted"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "failure VNEVpn reset= 86400 actions= restart/1000/restart/5000/restart/10000"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start VNEVpn"; Flags: runhidden waituntilterminated
-Filename: "{sys}\schtasks.exe"; Parameters: "/create /f /tn ""VNE VPN"" /tr ""\""{app}\vne_client.exe\"""" /sc once /st 00:00 /sd 01/01/2000 /rl highest"; Flags: runhidden waituntilterminated
+Filename: "{sys}\schtasks.exe"; Parameters: "/create /f /tn ""VNE VPN"" /tr ""\""{app}\vne_client.exe\"""" /sc once /st 00:00 /rl highest"; Flags: runhidden waituntilterminated
 Filename: "{sys}\schtasks.exe"; Parameters: "/run /tn ""VNE VPN"""; Description: "Открыть VNE VPN"; Flags: postinstall nowait skipifsilent runhidden
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/delete /f /tn ""VNE VPN"""; Flags: runhidden waituntilterminated; RunOnceId: "DeleteVNETask"
