@@ -65,7 +65,8 @@ class VneVpnService : VpnService() {
         val excluded = args.optJSONArray("excludedApps")
         if (excluded != null) for (i in 0 until excluded.length()) {
             val pkg = excluded.getString(i)
-            if (pkg != packageName) builder.addDisallowedApplication(pkg)
+            // Список российских приложений (D-028) содержит и не установленные пакеты.
+            if (pkg != packageName) try { builder.addDisallowedApplication(pkg) } catch (_: Exception) { }
         }
         // setMetered(false) не вызываем: на мобильной сети VPN должен оставаться лимитным.
         return builder.establish()

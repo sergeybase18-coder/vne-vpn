@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'profiles.dart';
+import 'ru_bypass.dart';
 
 import 'package:flutter/services.dart';
 
@@ -72,13 +73,19 @@ class MethodChannelVpnEngine implements VpnEngine {
     'id': c.server.id,
     'country': c.server.country.code,
     'protocol': c.protocol.name,
-    'outbound': c.server.configurations[c.protocol] ?? {},
+    'outbound': withSingleXmux(
+      Map<String, dynamic>.from(c.server.configurations[c.protocol] ?? {}),
+    ),
   };
   Map<String, dynamic> _args(Candidate c) => {
     ...candidate(c),
-    'directDomains': settings.directDomains,
+    'directDomains': ruBypassActive(settings.ruBypass, c.server.country.code)
+        ? mergeUnique(settings.directDomains, ruDirectDomains)
+        : settings.directDomains,
     'directIPs': settings.directIPs,
-    'excludedApps': settings.excludedApps,
+    'excludedApps': ruBypassActive(settings.ruBypass, c.server.country.code)
+        ? mergeUnique(settings.excludedApps, ruBypassApps)
+        : settings.excludedApps,
     'fallbacks': [
       for (final server in catalog.inCountry(c.server.country))
         for (final p in server.protocols)

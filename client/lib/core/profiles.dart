@@ -287,6 +287,7 @@ class VpnSettings {
   List<String> directDomains = [];
   List<String> directIPs = [];
   List<String> excludedApps = [];
+  bool ruBypass = true;
   String animation = 'fps60';
   String country = 'auto';
   String admin = '';
@@ -295,6 +296,7 @@ class VpnSettings {
     'directDomains': directDomains,
     'directIPs': directIPs,
     'excludedApps': excludedApps,
+    'ruBypass': ruBypass,
     'animation': animation,
     'country': country,
     if (admin.isNotEmpty) 'admin': admin,
@@ -304,6 +306,7 @@ class VpnSettings {
     ..directDomains = List<String>.from(value['directDomains'] as List? ?? [])
     ..directIPs = List<String>.from(value['directIPs'] as List? ?? [])
     ..excludedApps = List<String>.from(value['excludedApps'] as List? ?? [])
+    ..ruBypass = value['ruBypass'] as bool? ?? true
     ..animation = value['animation'] as String? ?? 'fps60'
     ..country = value['country'] as String? ?? 'auto'
     ..admin = value['admin'] as String? ?? ''

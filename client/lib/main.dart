@@ -874,6 +874,18 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
         'Указанные сайты и адреса будут открываться напрямую. DNS остаётся внутри VPN.',
       ),
       _Glass(
+        child: SwitchListTile(
+          secondary: const Icon(Icons.shield_moon_outlined),
+          title: const Text('Российские сайты и приложения — без VPN'),
+          subtitle: const Text(
+            'Для зарубежных стран: .ru, .рф, Яндекс, VK, банки, Госуслуги идут напрямую. Так сервер реже блокируют.',
+          ),
+          value: widget.settings.ruBypass,
+          onChanged: _editable ? _toggleRuBypass : null,
+        ),
+      ),
+      const SizedBox(height: 12),
+      _Glass(
         child: ListTile(
           leading: const Icon(Icons.language),
           title: const Text('Домены напрямую'),
@@ -989,6 +1001,18 @@ class _VneShellState extends State<VneShell> with WidgetsBindingObserver {
         widget.settings.directIPs = old;
       }
       _message('Не удалось сохранить правила');
+    }
+  }
+
+  Future<void> _toggleRuBypass(bool value) async {
+    final old = widget.settings.ruBypass;
+    setState(() => widget.settings.ruBypass = value);
+    try {
+      await _save();
+      _changed();
+    } catch (_) {
+      setState(() => widget.settings.ruBypass = old);
+      _message('Не удалось сохранить настройку');
     }
   }
 
